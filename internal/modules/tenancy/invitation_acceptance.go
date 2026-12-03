@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 // InvitationAcceptance is the safe result of accepting an organization
@@ -43,11 +45,14 @@ func (r *Repository) AcceptInvitation(
 		return InvitationAcceptance{}, ErrEmailNotVerified
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, userID, "")
 	if err != nil {
 		return InvitationAcceptance{}, fmt.Errorf("begin invitation acceptance transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := dbscope.SetInvitationTokenContext(ctx, tx, tokenHash); err != nil {
+		return InvitationAcceptance{}, fmt.Errorf("set invitation token context: %w", err)
+	}
 
 	var invitationID, organizationID, invitationEmail, roleKey string
 	var invitationStatus, organizationName, organizationStatus string
@@ -71,7 +76,7 @@ JOIN iam.roles r
 JOIN tenancy.organizations o
   ON o.id = i.organization_id
 WHERE i.token_hash = $1
-FOR UPDATE OF i, o
+FOR UPDATE OF i
 `, tokenHash).Scan(
 		&invitationID,
 		&organizationID,
@@ -89,6 +94,9 @@ FOR UPDATE OF i, o
 	}
 	if err != nil {
 		return InvitationAcceptance{}, fmt.Errorf("lock invitation for acceptance: %w", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, userID, organizationID); err != nil {
+		return InvitationAcceptance{}, fmt.Errorf("set accepted organization context: %w", err)
 	}
 
 	// Unknown, revoked, accepted and expired invitations all produce the same

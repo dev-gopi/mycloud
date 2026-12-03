@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 // ListOrganizationMembers returns a stable UUID-keyset page. Only active
@@ -24,7 +26,7 @@ func (r *Repository) ListOrganizationMembers(ctx context.Context, actorUserID, o
 	if err != nil {
 		return Page[OrganizationMember]{}, err
 	}
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return Page[OrganizationMember]{}, fmt.Errorf("begin organization member list: %w", err)
 	}
@@ -97,7 +99,7 @@ func (r *Repository) ChangeOrganizationMemberRole(ctx context.Context, actorUser
 		return OrganizationMember{}, ErrInvalidInput
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return OrganizationMember{}, fmt.Errorf("begin organization member role transaction: %w", err)
 	}
@@ -187,7 +189,7 @@ func (r *Repository) SetOrganizationMemberStatus(ctx context.Context, actorUserI
 		return OrganizationMember{}, ErrInvalidInput
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return OrganizationMember{}, fmt.Errorf("begin organization member status transaction: %w", err)
 	}

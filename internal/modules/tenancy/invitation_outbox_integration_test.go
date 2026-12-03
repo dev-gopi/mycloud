@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -56,7 +57,7 @@ func TestInvitationOutboxIntegration(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var userID, organizationID string
+	var userID, inviteeUserID, organizationID string
 
 	err = tx.QueryRow(ctx, `
 INSERT INTO identity.users (issuer, subject, email, email_verified, display_name)
@@ -67,6 +68,9 @@ RETURNING id::text
 		t.Fatalf("create fixture user: %v", err)
 	}
 
+	if err := dbscope.SetTenantContext(ctx, tx, userID, ""); err != nil {
+		t.Fatalf("set organization creator context: %v", err)
+	}
 	err = tx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
 VALUES ($1, $2, $3::uuid)
@@ -76,6 +80,9 @@ RETURNING id::text
 		t.Fatalf("create fixture organization: %v", err)
 	}
 
+	if err := dbscope.SetTenantContext(ctx, tx, userID, organizationID); err != nil {
+		t.Fatalf("set organization tenant context: %v", err)
+	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO tenancy.organization_memberships (
     organization_id, user_id, status, joined_at
@@ -96,6 +103,16 @@ WHERE scope_type = 'organization' AND role_key = 'owner'
 `, organizationID, userID)
 	if err != nil || command.RowsAffected() != 1 {
 		t.Fatalf("grant fixture owner: rows=%d err=%v", command.RowsAffected(), err)
+	}
+
+	inviteeEmail := "member-" + suffix + "@example.test"
+	err = tx.QueryRow(ctx, `
+INSERT INTO identity.users (issuer, subject, email, email_verified, display_name)
+VALUES ($1, $2, $3, TRUE, 'Outbox Integration Invitee')
+RETURNING id::text
+`, issuer, "outbox-invitee-"+suffix, inviteeEmail).Scan(&inviteeUserID)
+	if err != nil {
+		t.Fatalf("create verified invitee fixture: %v", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -142,7 +159,12 @@ WHERE scope_type = 'organization' AND role_key = 'owner'
 				[]any{organizationID},
 			},
 			{
-				"identity user",
+				"invitee identity user",
+				`DELETE FROM identity.users WHERE id = $1::uuid`,
+				[]any{inviteeUserID},
+			},
+			{
+				"owner identity user",
 				`DELETE FROM identity.users WHERE id = $1::uuid`,
 				[]any{userID},
 			},
@@ -174,7 +196,7 @@ WHERE scope_type = 'organization' AND role_key = 'owner'
 	created, err := repo.CreateInvitationWithOutbox(ctx, CreateInvitationParams{
 		OrganizationID:  organizationID,
 		InvitedByUserID: userID,
-		Email:           "member-" + suffix + "@example.test",
+		Email:           inviteeEmail,
 		RoleKey:         "member",
 		TokenHash:       hash1,
 		ExpiresAt:       time.Now().UTC().Add(DefaultInvitationTTL),
@@ -240,11 +262,11 @@ WHERE aggregate_type = 'organization_invitation'
 		t.Fatalf("resend changed invitation identity/state: %+v", resent)
 	}
 
-	if _, err := repo.GetPendingInvitationByTokenHash(ctx, hash1); !errors.Is(err, ErrNotFound) {
+	if _, err := repo.GetPendingInvitationByTokenHash(ctx, inviteeUserID, hash1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("old token lookup error = %v, want ErrNotFound", err)
 	}
 
-	if found, err := repo.GetPendingInvitationByTokenHash(ctx, hash2); err != nil || found.ID != created.ID {
+	if found, err := repo.GetPendingInvitationByTokenHash(ctx, inviteeUserID, hash2); err != nil || found.ID != created.ID {
 		t.Fatalf("new token lookup failed: invitation=%+v err=%v", found, err)
 	}
 

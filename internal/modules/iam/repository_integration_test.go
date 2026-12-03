@@ -37,8 +37,14 @@ func TestAuthorizationRepositoryIntegration(t *testing.T) {
 	if err := tx.QueryRow(ctx, `INSERT INTO identity.users (issuer, subject, email, email_verified, display_name) VALUES ($1,$2,$3,TRUE,'IAM Member') RETURNING id::text`, issuer, "member-"+suffix, memberEmail).Scan(&memberID); err != nil {
 		t.Fatalf("create member: %v", err)
 	}
+	if err := dbscope.SetTenantContext(ctx, tx, ownerID, ""); err != nil {
+		t.Fatalf("set organization creator context: %v", err)
+	}
 	if err := tx.QueryRow(ctx, `INSERT INTO tenancy.organizations (name, slug, created_by_user_id) VALUES ($1,$2,$3::uuid) RETURNING id::text`, "IAM Test "+suffix, "iam-test-"+suffix, ownerID).Scan(&organizationID); err != nil {
 		t.Fatalf("create organization: %v", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, ownerID, organizationID); err != nil {
+		t.Fatalf("set organization tenant context: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.organization_memberships (organization_id,user_id,status) VALUES ($1::uuid,$2::uuid,'active'),($1::uuid,$3::uuid,'active')`, organizationID, ownerID, memberID); err != nil {
 		t.Fatalf("create organization memberships: %v", err)
@@ -107,6 +113,20 @@ func TestAuthorizationRepositoryIntegration(t *testing.T) {
 	})
 
 	repository := NewRepository(pool)
+	updateScoped := func(query string, args ...any) {
+		t.Helper()
+		scopedTx, err := dbscope.BeginTenantTx(ctx, pool, ownerID, organizationID)
+		if err != nil {
+			t.Fatalf("begin scoped IAM fixture update: %v", err)
+		}
+		defer func() { _ = scopedTx.Rollback(ctx) }()
+		if _, err := scopedTx.Exec(ctx, query, args...); err != nil {
+			t.Fatalf("update scoped IAM fixture: %v", err)
+		}
+		if err := scopedTx.Commit(ctx); err != nil {
+			t.Fatalf("commit scoped IAM fixture update: %v", err)
+		}
+	}
 	check := func(subject, action, scopeType, orgID, projectID string, want bool) {
 		t.Helper()
 		decision, err := repository.Authorize(ctx, AuthorizationRequest{
@@ -131,15 +151,9 @@ func TestAuthorizationRepositoryIntegration(t *testing.T) {
 	check(memberID, "compute.instances.create", ScopeProject, organizationID, otherProjectID, false)
 	check(ownerID, "compute.instances.create", ScopeProject, "", otherProjectID, false)
 
-	if _, err := pool.Exec(ctx, `UPDATE tenancy.project_memberships SET status='suspended' WHERE organization_id=$1::uuid AND project_id=$2::uuid AND user_id=$3::uuid`, organizationID, projectID, memberID); err != nil {
-		t.Fatal(err)
-	}
+	updateScoped(`UPDATE tenancy.project_memberships SET status='suspended' WHERE organization_id=$1::uuid AND project_id=$2::uuid AND user_id=$3::uuid`, organizationID, projectID, memberID)
 	check(memberID, "compute.instances.create", ScopeProject, organizationID, projectID, false)
-	if _, err := pool.Exec(ctx, `UPDATE tenancy.project_memberships SET status='active' WHERE organization_id=$1::uuid AND project_id=$2::uuid AND user_id=$3::uuid`, organizationID, projectID, memberID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE tenancy.organization_memberships SET status='suspended' WHERE organization_id=$1::uuid AND user_id=$2::uuid`, organizationID, memberID); err != nil {
-		t.Fatal(err)
-	}
+	updateScoped(`UPDATE tenancy.project_memberships SET status='active' WHERE organization_id=$1::uuid AND project_id=$2::uuid AND user_id=$3::uuid`, organizationID, projectID, memberID)
+	updateScoped(`UPDATE tenancy.organization_memberships SET status='suspended' WHERE organization_id=$1::uuid AND user_id=$2::uuid`, organizationID, memberID)
 	check(memberID, "compute.instances.create", ScopeProject, organizationID, projectID, false)
 }

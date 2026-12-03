@@ -87,18 +87,7 @@ func (s *PostgresStore) IsCurrentInvitation(ctx context.Context, invitationID, o
 	}
 	var current bool
 	err := s.db.QueryRow(ctx, `
-SELECT EXISTS (
-    SELECT 1
-    FROM tenancy.invitations i
-    JOIN tenancy.organizations o ON o.id = i.organization_id
-    WHERE i.id = $1::uuid
-      AND i.organization_id = $2::uuid
-      AND i.email = $3
-      AND i.token_hash = $4
-      AND i.status = 'pending'
-      AND i.expires_at > NOW()
-      AND o.status = 'active'
-)
+SELECT app_private.is_current_invitation($1::uuid, $2::uuid, $3, $4)
 `, invitationID, organizationID, email, tokenHash).Scan(&current)
 	if err != nil {
 		return false, fmt.Errorf("check current invitation token: %w", err)

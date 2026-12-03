@@ -52,6 +52,41 @@ ALTER FUNCTION app_private.has_organization_permission(uuid, text)
 ALTER FUNCTION app_private.has_project_permission(uuid, uuid, text)
     OWNER TO mycloud_rls;
 
+ALTER FUNCTION app_private.is_active_organization_member(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.is_organization_creator(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_manage_organization(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_update_organization(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.is_invitation_recipient(uuid, text)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.matches_invitation_recipient_identity(text, bytea)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_accept_invitation(uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_accept_invitation_role(uuid, uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.has_current_invitation_token_for_organization(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.is_project_creator(uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_manage_project_members(uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_manage_organization_role_bindings(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_manage_organization_role_binding(uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_invite_organization_role(uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.can_manage_project_role_bindings(uuid, uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.is_current_invitation(uuid, uuid, text, bytea)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.guard_invitation_recipient_update()
+    OWNER TO mycloud_rls;
+
 -- Grant the RLS helper only the schema access and reads
 -- required by those two functions.
 GRANT USAGE ON SCHEMA
@@ -63,11 +98,16 @@ GRANT SELECT ON
     tenancy.organizations,
     tenancy.organization_memberships,
     tenancy.project_memberships,
+    tenancy.projects,
+    tenancy.invitations,
+    iam.roles,
     iam.role_bindings,
     iam.role_permissions
 TO mycloud_rls;
 
 GRANT EXECUTE ON FUNCTION app_private.current_user_id()
+    TO mycloud_rls;
+GRANT EXECUTE ON FUNCTION app_private.current_invitation_token_hash()
     TO mycloud_rls;
 
 -- The project policy functions execute as mycloud_owner.
@@ -105,7 +145,7 @@ GRANT USAGE ON SCHEMA
 TO mycloud_app;
 
 -- Schemas available to the outbox worker.
-GRANT USAGE ON SCHEMA platform, tenancy
+GRANT USAGE ON SCHEMA platform, tenancy, app_private
 TO mycloud_worker;
 
 -- The migration owner needs public schema access for the
@@ -174,8 +214,11 @@ GRANT SELECT ON platform.settings TO mycloud_app;
 GRANT SELECT, UPDATE
 ON platform.outbox_events TO mycloud_worker;
 
-GRANT SELECT
-ON tenancy.invitations, tenancy.organizations
+-- The worker validates invitations only through a narrow SECURITY DEFINER
+-- predicate. It has no direct read access to tenant invitation/organization rows.
+REVOKE SELECT ON tenancy.invitations, tenancy.organizations FROM PUBLIC, mycloud_worker;
+GRANT EXECUTE ON FUNCTION
+    app_private.is_current_invitation(uuid, uuid, text, bytea)
 TO mycloud_worker;
 
 -- Audit mutation trigger function is not a runtime API.
@@ -211,8 +254,68 @@ BEGIN
         RAISE EXCEPTION 'Database owner transfer failed';
     END IF;
 
-    IF pg_has_role('mycloud_owner', 'mycloud_rls', 'SET') THEN
-        RAISE EXCEPTION 'mycloud_owner can still SET ROLE mycloud_rls';
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_roles
+        WHERE rolname = 'mycloud_rls'
+          AND rolcanlogin = FALSE
+          AND rolsuper = FALSE
+          AND rolcreaterole = FALSE
+          AND rolcreatedb = FALSE
+          AND rolbypassrls = TRUE
+    ) THEN
+        RAISE EXCEPTION 'mycloud_rls must remain NOLOGIN, non-superuser and BYPASSRLS';
+    END IF;
+
+    IF pg_has_role('mycloud_owner', 'mycloud_rls', 'SET')
+       OR pg_has_role('mycloud_migrator', 'mycloud_rls', 'SET')
+       OR pg_has_role('mycloud_app', 'mycloud_rls', 'SET')
+       OR pg_has_role('mycloud_worker', 'mycloud_rls', 'SET') THEN
+        RAISE EXCEPTION 'A database owner, migration or runtime role can SET ROLE mycloud_rls';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'app_private'
+          AND p.proname = ANY (ARRAY[
+              'has_organization_permission',
+              'has_project_permission',
+              'is_active_organization_member',
+              'is_organization_creator',
+              'can_manage_organization',
+              'can_update_organization',
+              'is_invitation_recipient',
+              'matches_invitation_recipient_identity',
+              'can_accept_invitation',
+              'can_accept_invitation_role',
+              'has_current_invitation_token_for_organization',
+              'is_project_creator',
+              'can_manage_project_members',
+              'can_manage_organization_role_bindings',
+              'can_manage_organization_role_binding',
+              'can_invite_organization_role',
+              'can_manage_project_role_bindings',
+              'is_current_invitation',
+              'guard_invitation_recipient_update'
+          ])
+          AND (p.proowner <> 'mycloud_rls'::regrole
+               OR NOT p.prosecdef
+               OR array_position(p.proconfig, 'search_path=pg_catalog') IS NULL)
+    ) THEN
+        RAISE EXCEPTION 'A SECURITY DEFINER authorization helper has an unexpected owner or security mode';
+    END IF;
+
+    IF has_table_privilege('mycloud_app', 'iam.role_permissions', 'UPDATE') THEN
+        RAISE EXCEPTION 'mycloud_app must not UPDATE the IAM permission catalog';
+    END IF;
+
+    IF has_table_privilege('mycloud_worker', 'tenancy.invitations', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_worker must not directly SELECT invitations';
+    END IF;
+    IF has_table_privilege('mycloud_worker', 'tenancy.organizations', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_worker must not directly SELECT organizations';
     END IF;
 END
 $$;

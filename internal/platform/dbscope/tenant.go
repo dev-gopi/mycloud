@@ -5,6 +5,7 @@ package dbscope
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"regexp"
 
@@ -47,6 +48,28 @@ SELECT
 		return err
 	}
 	if appliedUserID != userID || appliedOrganizationID != organizationID {
+		return ErrInvalidTenantContext
+	}
+	return nil
+}
+
+// SetInvitationTokenContext sets a one-time invitation hash on the same
+// transaction as the authenticated user context. The database stores only
+// this transaction-local setting; callers must pass the SHA-256 digest, never
+// the plaintext invitation token.
+func SetInvitationTokenContext(ctx context.Context, tx pgx.Tx, tokenHash []byte) error {
+	if tx == nil || len(tokenHash) != 32 {
+		return ErrInvalidTenantContext
+	}
+	encoded := hex.EncodeToString(tokenHash)
+	var applied string
+	if err := tx.QueryRow(ctx,
+		`SELECT set_config('mycloud.invitation_token_hash', $1, true)`,
+		encoded,
+	).Scan(&applied); err != nil {
+		return err
+	}
+	if applied != encoded {
 		return ErrInvalidTenantContext
 	}
 	return nil

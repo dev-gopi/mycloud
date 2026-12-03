@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 // InvitationOutboxSecret is encrypted delivery material. It must contain only
@@ -83,7 +85,7 @@ func (r *Repository) ResendInvitationWithOutbox(ctx context.Context, actorUserID
 		return Invitation{}, ErrInvalidInput
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return Invitation{}, fmt.Errorf("begin resend invitation transaction: %w", err)
 	}
@@ -184,7 +186,7 @@ func (r *Repository) GetInvitationForResend(ctx context.Context, actorUserID, or
 	if !IsUUID(actorUserID) || !IsUUID(organizationID) || !IsUUID(invitationID) {
 		return Invitation{}, ErrInvalidInput
 	}
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return Invitation{}, fmt.Errorf("begin invitation metadata transaction: %w", err)
 	}

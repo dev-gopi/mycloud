@@ -46,11 +46,17 @@ VALUES ($1, $2, $3, TRUE, 'RLS Tenant B') RETURNING id::text
 `, issuer, "tenant-b-"+suffix, "tenant-b-"+suffix+"@example.test").Scan(&userB); err != nil {
 		t.Fatalf("create tenant B user: %v", err)
 	}
+	if err := dbscope.SetTenantContext(ctx, tx, userA, ""); err != nil {
+		t.Fatalf("set tenant A organization creator context: %v", err)
+	}
 	if err := tx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
 VALUES ($1, $2, $3::uuid) RETURNING id::text
 `, "RLS Tenant A "+suffix, "rls-a-"+suffix, userA).Scan(&orgA); err != nil {
 		t.Fatalf("create tenant A organization: %v", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, userB, ""); err != nil {
+		t.Fatalf("set tenant B organization creator context: %v", err)
 	}
 	if err := tx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
@@ -58,12 +64,14 @@ VALUES ($1, $2, $3::uuid) RETURNING id::text
 `, "RLS Tenant B "+suffix, "rls-b-"+suffix, userB).Scan(&orgB); err != nil {
 		t.Fatalf("create tenant B organization: %v", err)
 	}
+	if err := dbscope.SetTenantContext(ctx, tx, userA, orgA); err != nil {
+		t.Fatalf("set tenant A fixture context: %v", err)
+	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO tenancy.organization_memberships (organization_id, user_id, status, joined_at)
-VALUES ($1::uuid, $2::uuid, 'active', NOW()),
-       ($3::uuid, $4::uuid, 'active', NOW())
-`, orgA, userA, orgB, userB); err != nil {
-		t.Fatalf("create tenant memberships: %v", err)
+VALUES ($1::uuid, $2::uuid, 'active', NOW())
+`, orgA, userA); err != nil {
+		t.Fatalf("create tenant A membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO iam.role_bindings (organization_id, project_id, user_id, scope_type, role_id, granted_by_user_id)
@@ -71,6 +79,15 @@ SELECT $1::uuid, NULL, $2::uuid, 'organization', r.id, $2::uuid
 FROM iam.roles r WHERE r.scope_type = 'organization' AND r.role_key = 'owner'
 `, orgA, userA); err != nil {
 		t.Fatalf("grant tenant A owner role: %v", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, userB, orgB); err != nil {
+		t.Fatalf("set tenant B fixture context: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO tenancy.organization_memberships (organization_id, user_id, status, joined_at)
+VALUES ($1::uuid, $2::uuid, 'active', NOW())
+`, orgB, userB); err != nil {
+		t.Fatalf("create tenant B membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO iam.role_bindings (organization_id, project_id, user_id, scope_type, role_id, granted_by_user_id)

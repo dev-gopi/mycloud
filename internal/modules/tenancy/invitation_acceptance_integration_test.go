@@ -7,6 +7,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 func TestInvitationAcceptanceIntegration(t *testing.T) {
@@ -40,11 +42,17 @@ VALUES ($1, $2, $3, TRUE, 'Acceptance Test Invitee') RETURNING id::text
 `, issuer, "invitee-"+suffix, inviteeEmail).Scan(&inviteeID); err != nil {
 		t.Fatalf("create invitee fixture: %v", err)
 	}
+	if err := dbscope.SetTenantContext(ctx, tx, ownerID, ""); err != nil {
+		t.Fatalf("set organization creator context: %v", err)
+	}
 	if err := tx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
 VALUES ($1, $2, $3::uuid) RETURNING id::text
 `, "Acceptance Test "+suffix, "acceptance-test-"+suffix, ownerID).Scan(&organizationID); err != nil {
 		t.Fatalf("create organization fixture: %v", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, ownerID, organizationID); err != nil {
+		t.Fatalf("set organization tenant context: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO tenancy.organization_memberships (organization_id, user_id, status, joined_at)
@@ -106,13 +114,13 @@ FROM iam.roles WHERE scope_type = 'organization' AND role_key = 'owner'
 	}
 
 	var invitationStatus, membershipStatus, roleKey string
-	if err := pool.QueryRow(ctx, `SELECT status FROM tenancy.invitations WHERE id = $1::uuid`, created.ID).Scan(&invitationStatus); err != nil {
+	if err := cleanupPool.QueryRow(ctx, `SELECT status FROM tenancy.invitations WHERE id = $1::uuid`, created.ID).Scan(&invitationStatus); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT status FROM tenancy.organization_memberships WHERE organization_id = $1::uuid AND user_id = $2::uuid`, organizationID, inviteeID).Scan(&membershipStatus); err != nil {
+	if err := cleanupPool.QueryRow(ctx, `SELECT status FROM tenancy.organization_memberships WHERE organization_id = $1::uuid AND user_id = $2::uuid`, organizationID, inviteeID).Scan(&membershipStatus); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `
+	if err := cleanupPool.QueryRow(ctx, `
 SELECT r.role_key FROM iam.role_bindings rb JOIN iam.roles r ON r.id = rb.role_id
 WHERE rb.organization_id = $1::uuid AND rb.user_id = $2::uuid AND rb.scope_type = 'organization'
 `, organizationID, inviteeID).Scan(&roleKey); err != nil {

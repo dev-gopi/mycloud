@@ -57,6 +57,9 @@ func (r *Repository) CreateOrganization(ctx context.Context, userID, name, slug 
 		return Organization{}, fmt.Errorf("begin organization transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := dbscope.SetTenantContext(ctx, tx, userID, ""); err != nil {
+		return Organization{}, fmt.Errorf("set organization creator context: %w", err)
+	}
 
 	var org Organization
 	err = tx.QueryRow(ctx, `
@@ -66,6 +69,9 @@ RETURNING id::text, name, slug, status, created_at
 `, name, slug, userID).Scan(&org.ID, &org.Name, &org.Slug, &org.Status, &org.CreatedAt)
 	if err != nil {
 		return Organization{}, translateDatabaseError("create organization", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, userID, org.ID); err != nil {
+		return Organization{}, fmt.Errorf("set created organization context: %w", err)
 	}
 
 	if _, err = tx.Exec(ctx, `
@@ -107,8 +113,13 @@ func (r *Repository) ListOrganizations(ctx context.Context, userID string, pageS
 	if err != nil {
 		return Page[Organization]{}, err
 	}
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, userID, "")
+	if err != nil {
+		return Page[Organization]{}, fmt.Errorf("begin organization list transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 
-	rows, err := r.db.Query(ctx, `
+	rows, err := tx.Query(ctx, `
 SELECT o.id::text, o.name, o.slug, o.status, o.created_at
 FROM tenancy.organizations o
 JOIN tenancy.organization_memberships m ON m.organization_id = o.id
@@ -122,18 +133,22 @@ LIMIT $3
 	if err != nil {
 		return Page[Organization]{}, fmt.Errorf("list organizations: %w", err)
 	}
-	defer rows.Close()
-
 	items := make([]Organization, 0, pageSize+1)
 	for rows.Next() {
 		var item Organization
 		if err := rows.Scan(&item.ID, &item.Name, &item.Slug, &item.Status, &item.CreatedAt); err != nil {
+			rows.Close()
 			return Page[Organization]{}, fmt.Errorf("scan organization: %w", err)
 		}
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return Page[Organization]{}, fmt.Errorf("iterate organizations: %w", err)
+	}
+	rows.Close()
+	if err := tx.Commit(ctx); err != nil {
+		return Page[Organization]{}, fmt.Errorf("commit organization list: %w", err)
 	}
 	return makePage(items, pageSize), nil
 }
@@ -145,8 +160,14 @@ func (r *Repository) GetOrganization(ctx context.Context, userID, organizationID
 	if !IsUUID(userID) || !IsUUID(organizationID) {
 		return Organization{}, ErrInvalidInput
 	}
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, userID, organizationID)
+	if err != nil {
+		return Organization{}, fmt.Errorf("begin organization read transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var org Organization
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 SELECT o.id::text, o.name, o.slug, o.status, o.created_at
 FROM tenancy.organizations o
 JOIN tenancy.organization_memberships m ON m.organization_id = o.id
@@ -160,6 +181,9 @@ WHERE o.id = $1::uuid
 	}
 	if err != nil {
 		return Organization{}, fmt.Errorf("get organization: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Organization{}, fmt.Errorf("commit organization read: %w", err)
 	}
 	return org, nil
 }
@@ -182,9 +206,9 @@ func (r *Repository) CreateProject(ctx context.Context, userID, organizationID, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Lock the membership, organization, role binding and permission rows while
-	// provisioning the project. This prevents a concurrent membership or role
-	// revocation from racing the authorization decision.
+	// Lock mutable membership, organization and role-binding rows while
+	// provisioning the project. The IAM permission catalog is read-only to
+	// the API and is intentionally not row-locked.
 	var permissionBindingID string
 	err = tx.QueryRow(ctx, `
 SELECT rb.id::text

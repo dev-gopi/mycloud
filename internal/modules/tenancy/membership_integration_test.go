@@ -46,11 +46,17 @@ VALUES ($1, $2, $3, TRUE, 'Membership Member') RETURNING id::text
 `, issuer, memberSubject, memberEmail).Scan(&memberID); err != nil {
 		t.Fatalf("create member user: %v", err)
 	}
+	if err := dbscope.SetTenantContext(ctx, tx, ownerID, ""); err != nil {
+		t.Fatalf("set organization creator context: %v", err)
+	}
 	if err := tx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
 VALUES ($1, $2, $3::uuid) RETURNING id::text
 `, "Membership Test "+suffix, "membership-test-"+suffix, ownerID).Scan(&organizationID); err != nil {
 		t.Fatalf("create organization: %v", err)
+	}
+	if err := dbscope.SetTenantContext(ctx, tx, ownerID, organizationID); err != nil {
+		t.Fatalf("set organization tenant context: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO tenancy.organization_memberships (organization_id, user_id, status, joined_at)
@@ -180,21 +186,21 @@ FROM iam.roles r WHERE r.scope_type = 'project' AND r.role_key = 'developer'
 		t.Fatalf("remove member: member=%+v error=%v", member, err)
 	}
 	var projectStatus string
-	if err := pool.QueryRow(ctx, `SELECT status FROM tenancy.project_memberships WHERE organization_id = $1::uuid AND project_id = $2::uuid AND user_id = $3::uuid`, organizationID, projectID, memberID).Scan(&projectStatus); err != nil {
+	if err := cleanupPool.QueryRow(ctx, `SELECT status FROM tenancy.project_memberships WHERE organization_id = $1::uuid AND project_id = $2::uuid AND user_id = $3::uuid`, organizationID, projectID, memberID).Scan(&projectStatus); err != nil {
 		t.Fatal(err)
 	}
 	if projectStatus != "removed" {
 		t.Fatalf("project membership status = %q, want removed", projectStatus)
 	}
 	var roleCount int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM iam.role_bindings WHERE organization_id = $1::uuid AND user_id = $2::uuid`, organizationID, memberID).Scan(&roleCount); err != nil {
+	if err := cleanupPool.QueryRow(ctx, `SELECT COUNT(*) FROM iam.role_bindings WHERE organization_id = $1::uuid AND user_id = $2::uuid`, organizationID, memberID).Scan(&roleCount); err != nil {
 		t.Fatal(err)
 	}
 	if roleCount != 0 {
 		t.Fatalf("removed member still has %d role bindings", roleCount)
 	}
 	var auditCount int
-	if err := pool.QueryRow(ctx, `
+	if err := cleanupPool.QueryRow(ctx, `
 SELECT COUNT(*) FROM audit.events
 WHERE organization_id = $1::uuid AND target_user_id = $2::uuid
 `, organizationID, memberID).Scan(&auditCount); err != nil {

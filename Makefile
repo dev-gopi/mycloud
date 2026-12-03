@@ -74,8 +74,8 @@ test: ## Run unit tests
 test-integration: env ## Run PostgreSQL integration tests against DATABASE_URL
 	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...
 
-test-rls: env ## Run the PostgreSQL project RLS isolation integration test
-	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^TestProjectRLSIsolationIntegration$$'
+test-rls: env ## Run PostgreSQL project and tenant RLS isolation integration tests
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^(TestProjectRLSIsolationIntegration|TestTenantRLSPhase148Integration)$$'
 
 race: ## Run tests with the race detector
 	$(GO) test -race ./...

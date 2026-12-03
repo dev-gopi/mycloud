@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 const (
@@ -126,7 +128,7 @@ func (r *Repository) createInvitation(ctx context.Context, params CreateInvitati
 		return Invitation{}, err
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, params.InvitedByUserID, params.OrganizationID)
 	if err != nil {
 		return Invitation{}, fmt.Errorf("begin invitation transaction: %w", err)
 	}
@@ -241,7 +243,7 @@ func (r *Repository) ListInvitations(ctx context.Context, actorUserID, organizat
 		return Page[Invitation]{}, err
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return Page[Invitation]{}, fmt.Errorf("begin list invitations transaction: %w", err)
 	}
@@ -293,17 +295,28 @@ LIMIT $3
 // GetPendingInvitationByTokenHash is used by the later acceptance workflow.
 // Expired, revoked, accepted and unknown tokens all return ErrNotFound so the
 // API does not disclose whether a particular token ever existed.
-func (r *Repository) GetPendingInvitationByTokenHash(ctx context.Context, tokenHash []byte) (Invitation, error) {
+func (r *Repository) GetPendingInvitationByTokenHash(ctx context.Context, userID string, tokenHash []byte) (Invitation, error) {
 	if r == nil || r.db == nil {
 		return Invitation{}, errors.New("tenancy repository is not configured")
 	}
-	if len(tokenHash) != InvitationTokenHashBytes {
+	if !IsUUID(userID) || len(tokenHash) != InvitationTokenHashBytes {
 		return Invitation{}, ErrInvalidInput
 	}
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, userID, "")
+	if err != nil {
+		return Invitation{}, fmt.Errorf("begin invitation token lookup: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := dbscope.SetInvitationTokenContext(ctx, tx, tokenHash); err != nil {
+		return Invitation{}, fmt.Errorf("set invitation token context: %w", err)
+	}
 
-	_, err := r.db.Exec(ctx, `
+	// Expire a stale token while its transaction-local hash authorizes access
+	// to this single invitation row. The trigger constrains recipient updates
+	// to this status-only expiry transition.
+	_, err = tx.Exec(ctx, `
 UPDATE tenancy.invitations
-SET status = 'expired', expired_at = NOW(), updated_at = NOW()
+SET status = 'expired', expired_at = GREATEST(NOW(), expires_at), updated_at = NOW()
 WHERE token_hash = $1
   AND status = 'pending'
   AND expires_at <= NOW()
@@ -313,7 +326,7 @@ WHERE token_hash = $1
 	}
 
 	var item Invitation
-	err = r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 SELECT i.id::text, i.organization_id::text, i.email, r.role_key,
        i.status, i.invited_by_user_id::text, i.expires_at, i.created_at
 FROM tenancy.invitations i
@@ -326,10 +339,16 @@ WHERE i.token_hash = $1
 		&item.Status, &item.InvitedByUserID, &item.ExpiresAt, &item.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return Invitation{}, fmt.Errorf("commit invitation token lookup: %w", commitErr)
+		}
 		return Invitation{}, ErrNotFound
 	}
 	if err != nil {
 		return Invitation{}, fmt.Errorf("get pending invitation: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Invitation{}, fmt.Errorf("commit invitation token lookup: %w", err)
 	}
 	return item, nil
 }
@@ -345,7 +364,7 @@ func (r *Repository) RevokeInvitation(ctx context.Context, actorUserID, organiza
 		return Invitation{}, ErrInvalidInput
 	}
 
-	tx, err := r.db.Begin(ctx)
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
 	if err != nil {
 		return Invitation{}, fmt.Errorf("begin revoke invitation transaction: %w", err)
 	}
@@ -410,29 +429,42 @@ WHERE i.id = $1::uuid
 
 // ExpirePendingInvitations expires at most batchSize rows. SKIP LOCKED allows
 // multiple workers to run this sweeper without processing the same row twice.
-func (r *Repository) ExpirePendingInvitations(ctx context.Context, batchSize int) (int64, error) {
+func (r *Repository) ExpirePendingInvitations(ctx context.Context, actorUserID, organizationID string, batchSize int) (int64, error) {
 	if r == nil || r.db == nil {
 		return 0, errors.New("tenancy repository is not configured")
 	}
-	if batchSize < 1 || batchSize > maxInvitationExpiryBatch {
+	if !IsUUID(actorUserID) || !IsUUID(organizationID) || batchSize < 1 || batchSize > maxInvitationExpiryBatch {
 		return 0, ErrInvalidInput
 	}
-	result, err := r.db.Exec(ctx, `
+	tx, err := dbscope.BeginTenantTx(ctx, r.db, actorUserID, organizationID)
+	if err != nil {
+		return 0, fmt.Errorf("begin invitation expiry transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := lockInvitationManagerRoles(ctx, tx, actorUserID, organizationID); err != nil {
+		return 0, err
+	}
+	result, err := tx.Exec(ctx, `
 WITH expired_batch AS (
     SELECT id
     FROM tenancy.invitations
-    WHERE status = 'pending' AND expires_at <= NOW()
+    WHERE organization_id = $1::uuid
+      AND status = 'pending'
+      AND expires_at <= NOW()
     ORDER BY expires_at, id
-    LIMIT $1
+    LIMIT $2
     FOR UPDATE SKIP LOCKED
 )
 UPDATE tenancy.invitations i
-SET status = 'expired', expired_at = NOW(), updated_at = NOW()
+SET status = 'expired', expired_at = GREATEST(NOW(), i.expires_at), updated_at = NOW()
 FROM expired_batch b
 WHERE i.id = b.id
-`, batchSize)
+`, organizationID, batchSize)
 	if err != nil {
 		return 0, fmt.Errorf("expire pending invitations: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit invitation expiry: %w", err)
 	}
 	return result.RowsAffected(), nil
 }

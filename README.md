@@ -1,56 +1,57 @@
-# MyCloud Phase 1.4.5 — IAM Authorization Engine
+# MyCloud — Cloud Control Plane Foundation
 
-This patch adds a centralized, deny-by-default, scope-aware RBAC decision point and wires it into the authenticated API routes.
+MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The project is being delivered in incremental phases; the current local development snapshot includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, and tenant-wide PostgreSQL row-level security.
 
-## Authorization model
+## Current implementation status
 
-- Subject: the synchronized local `identity.users.id`.
-- Action: a permission key from `iam.permissions`.
-- Scope: organization or project.
-- Decision: allow only when the user and memberships are active and a matching role binding grants the requested permission.
-- Organization permissions do not automatically grant project-scoped permissions. Project actions require an active project membership and an explicit project role binding.
-- Missing authorizer configuration, database errors, malformed requests, and unknown permissions fail closed.
+- **Phase 1.2:** Keycloak OIDC authentication and local identity synchronization.
+- **Phase 1.3:** Organizations and projects.
+- **Phase 1.4.1–1.4.4:** Invitations, acceptance/email delivery, membership management, and audit events.
+- **Phase 1.4.5:** Scope-aware IAM RBAC authorization.
+- **Phase 1.4.6:** Forced project RLS.
+- **Phase 1.4.7:** Dedicated API, outbox-worker, migration, owner, and RLS-helper database roles.
+- **Phase 1.4.8:** Organization, membership, invitation, IAM role-binding, and audit RLS. Apply and verify it with the script below before treating it as enabled in a local database.
 
-ABAC is not enabled in this phase. We are establishing the RBAC policy decision point first; attribute-based conditions will be added only after their attribute sources, trust boundaries, and policy semantics are explicitly designed.
+## Local prerequisites
 
-## Apply
+- Go 1.27.4 (see `go.mod` toolchain directive)
+- Docker Engine and Docker Compose plugin
+- `make`
+- Linux/macOS shell with Bash
 
-1. Extract this ZIP at the MyCloud repository root.
-2. Run `make tidy`, `make fmt`, `make test`, `make vet`, and `go test -race ./...`.
-3. Apply migration 00007 with `make migrate-up`.
-4. Restart the API process.
-5. Run `make test-integration`.
-6. Run `python3 scripts/iam-smoke-test.py` after configuring the Keycloak redirect URI documented below.
-
-## New migration
-
-`00007_iam_permission_catalog.sql` adds `organizations.members.read` and grants it to the built-in organization owner and admin roles. Existing permissions are preserved.
-
-## New authorization middleware
-
-The API now injects an `iam.Authorizer` and guards organization, project, invitation, and membership routes with specific permission keys. A missing authorizer returns HTTP 503 instead of bypassing authorization.
-
-## Development smoke test
-
-Add this redirect URI to the `mycloud-web` Keycloak client:
-
-- `http://127.0.0.1:8767/callback`
-- Web origin: `http://127.0.0.1:8767`
-
-Then run:
+## Configure and run
 
 ```bash
-MYCLOUD_ORGANIZATION_ID=<organization-uuid> \
-MYCLOUD_PROJECT_ID=<project-uuid> \
-python3 scripts/iam-smoke-test.py
+./scripts/bootstrap-env.sh
+./scripts/apply-phase-1.4.8.sh
 ```
 
-The script tests owner organization permissions and verifies that an ordinary organization member is denied an organization-management action. It does not print tokens.
+`scripts/bootstrap-env.sh` generates a `.env` with random local credentials and correctly aligned API, worker and migration URLs. `.env.example` documents the required settings. Do not commit `.env`; preserve `INVITATION_ENCRYPTION_KEY` when encrypted outbox events are pending.
 
-## Security notes
+The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes.
 
-- This is application-layer authorization, not a replacement for database row-level security.
-- Repositories must continue to scope reads and writes by organization/project/resource ownership.
-- Mutating domain operations should keep authorization and mutation in one transaction when a TOCTOU race would matter.
-- The API middleware is an early gate. Existing repository-level checks remain defense in depth.
-- Production database roles, RLS policies, break-glass access, authorization caching, ABAC, and policy administration are separate follow-up work.
+## Useful commands
+
+```bash
+make test
+make vet
+go test -race ./...
+make test-integration
+make test-rls
+make migrate-status
+```
+
+Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md).
+
+## Security boundaries
+
+- PostgreSQL is the source of truth; runtime roles are non-superuser and `NOBYPASSRLS`.
+- `mycloud_app` cannot modify the IAM permission catalog or audit history.
+- `mycloud_worker` processes outbox events and uses a narrow invitation-validation predicate; it cannot read tenant invitation or organization rows directly.
+- `mycloud_migrator` can explicitly `SET ROLE mycloud_owner`; neither runtime role nor `mycloud_owner` can assume `mycloud_rls`.
+- `mycloud_rls` is `NOLOGIN`, has `BYPASSRLS`, and owns only reviewed `SECURITY DEFINER` helpers with fixed search paths and limited SELECT grants.
+- Tenant context uses transaction-local PostgreSQL settings. It prevents accidental unscoped access through repository code, but it is not a defense against arbitrary SQL execution under the API database role; parameterized SQL and application authorization remain mandatory.
+
+## Status
+
+The repository contains the Phase 1.4.8 implementation and tests. Phase 1.4.8 is considered applied only after `./scripts/apply-phase-1.4.8.sh` completes successfully against the target database.
