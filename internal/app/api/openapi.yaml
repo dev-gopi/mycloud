@@ -1,0 +1,175 @@
+openapi: 3.0.3
+info:
+  title: MyCloud API
+  version: v1
+  description: |
+    MyCloud control-plane REST API. Except for health checks and API
+    documentation, endpoints require an OIDC bearer token.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      tags: [Operations]
+      summary: Liveness check
+      security: []
+      responses:
+        '200': { description: Service is running, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+  /readyz:
+    get:
+      tags: [Operations]
+      summary: Readiness check
+      security: []
+      responses:
+        '200': { description: Dependencies are ready, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+        '503': { description: A required dependency is unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+  /me:
+    get:
+      tags: [Identity]
+      summary: Return the authenticated user
+      responses:
+        '200': { description: Authenticated user, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /organizations:
+    get:
+      tags: [Organizations]
+      summary: List organizations available to the caller
+      parameters: [ { $ref: '#/components/parameters/PageSize' }, { $ref: '#/components/parameters/PageToken' } ]
+      responses:
+        '200': { description: Organization page, content: { application/json: { schema: { $ref: '#/components/schemas/OrganizationPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Organizations]
+      summary: Create an organization
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResourceInput' } } } }
+      responses:
+        '201': { description: Created organization, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /organizations/{organizationID}:
+    get:
+      tags: [Organizations]
+      summary: Get an organization
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      responses:
+        '200': { description: Organization, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/projects:
+    get:
+      tags: [Projects]
+      summary: List organization projects
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/PageSize' }, { $ref: '#/components/parameters/PageToken' } ]
+      responses:
+        '200': { description: Project page, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectPage' } } } }
+    post:
+      tags: [Projects]
+      summary: Create a project
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResourceInput' } } } }
+      responses:
+        '201': { description: Created project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /projects/{projectID}:
+    get:
+      tags: [Projects]
+      summary: Get a project
+      parameters: [ { $ref: '#/components/parameters/ProjectID' } ]
+      responses:
+        '200': { description: Project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /invitations/accept:
+    post:
+      tags: [Invitations]
+      summary: Accept an invitation token
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptInvitationInput' } } } }
+      responses:
+        '200': { description: Accepted invitation, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/invitations:
+    get:
+      tags: [Invitations]
+      summary: List organization invitations
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/PageSize' }, { $ref: '#/components/parameters/PageToken' } ]
+      responses: { '200': { description: Invitation page, content: { application/json: { schema: { type: object } } } } }
+    post:
+      tags: [Invitations]
+      summary: Invite a member to an organization
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateInvitationInput' } } } }
+      responses: { '201': { description: Created invitation, content: { application/json: { schema: { type: object } } } } }
+  /organizations/{organizationID}/invitations/{invitationID}:
+    delete:
+      tags: [Invitations]
+      summary: Revoke an invitation
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/InvitationID' } ]
+      responses: { '200': { description: Revoked invitation, content: { application/json: { schema: { type: object } } } } }
+  /organizations/{organizationID}/invitations/{invitationID}/resend:
+    post:
+      tags: [Invitations]
+      summary: Rotate and resend an invitation token
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/InvitationID' } ]
+      responses: { '200': { description: Resent invitation, content: { application/json: { schema: { type: object } } } } }
+  /organizations/{organizationID}/members:
+    get:
+      tags: [Members]
+      summary: List organization members
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/PageSize' }, { $ref: '#/components/parameters/PageToken' } ]
+      responses: { '200': { description: Member page, content: { application/json: { schema: { $ref: '#/components/schemas/MemberPage' } } } } }
+  /organizations/{organizationID}/members/{memberUserID}/role:
+    patch:
+      tags: [Members]
+      summary: Change a member role
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/MemberUserID' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RoleInput' } } } }
+      responses: { '200': { description: Updated member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } } }
+  /organizations/{organizationID}/members/{memberUserID}/suspend:
+    post:
+      tags: [Members]
+      summary: Suspend a member
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/MemberUserID' } ]
+      responses: { '200': { description: Updated member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } } }
+  /organizations/{organizationID}/members/{memberUserID}/reactivate:
+    post:
+      tags: [Members]
+      summary: Reactivate a member
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/MemberUserID' } ]
+      responses: { '200': { description: Updated member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } } }
+  /organizations/{organizationID}/members/{memberUserID}:
+    delete:
+      tags: [Members]
+      summary: Remove a member
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/MemberUserID' } ]
+      responses: { '200': { description: Removed member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    OrganizationID: { name: organizationID, in: path, required: true, schema: { type: string, format: uuid } }
+    ProjectID: { name: projectID, in: path, required: true, schema: { type: string, format: uuid } }
+    InvitationID: { name: invitationID, in: path, required: true, schema: { type: string, format: uuid } }
+    MemberUserID: { name: memberUserID, in: path, required: true, schema: { type: string, format: uuid } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    PageToken: { name: page_token, in: query, schema: { type: string, format: uuid } }
+  responses:
+    BadRequest: { description: Invalid request, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: Missing or invalid bearer token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Insufficient permission, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Resource not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Status: { type: object, required: [status, timestamp], properties: { status: { type: string }, service: { type: string }, version: { type: string }, timestamp: { type: string, format: date-time } } }
+    Error: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } } }
+    ResourceInput: { type: object, required: [name, slug], properties: { name: { type: string }, slug: { type: string } } }
+    AcceptInvitationInput: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
+    CreateInvitationInput: { type: object, required: [email, role_key], properties: { email: { type: string, format: email }, role_key: { type: string } } }
+    RoleInput: { type: object, required: [role_key], properties: { role_key: { type: string } } }
+    Organization: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, slug: { type: string }, status: { type: string }, created_at: { type: string, format: date-time } } }
+    Project: { type: object, properties: { id: { type: string, format: uuid }, organization_id: { type: string, format: uuid }, name: { type: string }, slug: { type: string }, status: { type: string }, created_at: { type: string, format: date-time } } }
+    Member: { type: object, properties: { user_id: { type: string, format: uuid }, email: { type: string, format: email }, display_name: { type: string }, status: { type: string }, roles: { type: array, items: { type: string } }, joined_at: { type: string, format: date-time }, created_at: { type: string, format: date-time } } }
+    OrganizationPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Organization' } }, next_page_token: { type: string, format: uuid } } }
+    ProjectPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Project' } }, next_page_token: { type: string, format: uuid } } }
+    MemberPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Member' } }, next_page_token: { type: string, format: uuid } } }

@@ -41,6 +41,13 @@ make test-rls
 make migrate-status
 ```
 
+## API documentation
+
+When the API is running, open Swagger UI at `http://localhost:8080/swagger/`.
+The OpenAPI 3.0 document is available at `http://localhost:8080/openapi.yaml`.
+Use Swagger UI's **Authorize** button to provide an OIDC bearer token for
+protected endpoints.
+
 Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md). Release scope and remaining placeholders: [`RELEASE_READINESS_PHASE_1_4.md`](RELEASE_READINESS_PHASE_1_4.md).
 
 ## Security boundaries
