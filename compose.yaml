@@ -9,6 +9,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
       POSTGRES_DB: postgres
       MYCLOUD_DB_PASSWORD: ${MYCLOUD_DB_PASSWORD:?Set MYCLOUD_DB_PASSWORD in .env}
+      MYCLOUD_WORKER_DB_PASSWORD: ${MYCLOUD_WORKER_DB_PASSWORD:?Set MYCLOUD_WORKER_DB_PASSWORD in .env}
+      MYCLOUD_MIGRATOR_DB_PASSWORD: ${MYCLOUD_MIGRATOR_DB_PASSWORD:?Set MYCLOUD_MIGRATOR_DB_PASSWORD in .env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in .env}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     ports:
@@ -64,6 +66,19 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+  # Local development SMTP capture. No mail is sent to the public internet.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    profiles: ["mail"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: "500"
     security_opt:
       - no-new-privileges:true
 

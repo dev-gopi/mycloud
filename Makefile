@@ -1,16 +1,16 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
--include .env
-export
+# Do not import .env globally: tests and tooling must run with an isolated environment.
+# Docker Compose reads .env automatically; commands that need Go config source it explicitly.
 
 GO ?= go
 GOOSE_VERSION := v3.30.0
 MIGRATIONS_DIR := migrations
 
-.PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down \
-        run-api test race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        redis-shell rabbitmq-logs clean-dev
+.PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
+        run-api run-outbox-worker test test-integration test-rls race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
+        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -41,14 +41,41 @@ infra-ps: ## Show dependency status
 identity-up: env ## Start local Keycloak development instance
 	docker compose --profile identity up -d keycloak
 
+identity-mail-up: env ## Start Keycloak and Mailpit for self-registration/email verification tests
+	docker compose --profile identity --profile mail up -d keycloak mailpit
+
 identity-down: ## Stop local Keycloak
 	docker compose stop keycloak
+
+mail-up: env ## Start local Mailpit SMTP capture
+	docker compose --profile mail up -d mailpit
+
+mail-down: ## Stop local Mailpit
+	docker compose stop mailpit
+
+mail-logs: ## Follow Mailpit logs
+	docker compose logs -f mailpit
 
 run-api: env ## Run the Go API locally
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/api
 
+run-outbox-worker: env ## Run the invitation email outbox worker
+	@set -a; source ./.env; set +a; $(GO) run ./cmd/outbox-worker
+
+build-api-image: ## Build the unprivileged MyCloud API runtime image
+	docker build --target api-runtime -t mycloud-api:local .
+
+build-outbox-worker-image: ## Build the unprivileged outbox worker runtime image
+	docker build --target outbox-worker-runtime -t mycloud-outbox-worker:local .
+
 test: ## Run unit tests
 	$(GO) test ./...
+
+test-integration: env ## Run PostgreSQL integration tests against DATABASE_URL
+	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...
+
+test-rls: env ## Run the PostgreSQL project RLS isolation integration test
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^TestProjectRLSIsolationIntegration$$'
 
 race: ## Run tests with the race detector
 	$(GO) test -race ./...
@@ -63,13 +90,13 @@ tidy: ## Resolve and tidy Go dependencies
 	$(GO) mod tidy
 
 migrate-up: env ## Apply database migrations
-	@set -a; source ./.env; set +a; $(GO) run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir $(MIGRATIONS_DIR) postgres "$$DATABASE_URL" up
+	@set -a; source ./.env; set +a; test -n "$$MIGRATION_DATABASE_URL" || { echo "MIGRATION_DATABASE_URL is required"; exit 1; }; $(GO) run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir $(MIGRATIONS_DIR) postgres "$$MIGRATION_DATABASE_URL" up
 
 migrate-down: env ## Roll back the most recent migration
-	@set -a; source ./.env; set +a; $(GO) run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir $(MIGRATIONS_DIR) postgres "$$DATABASE_URL" down
+	@set -a; source ./.env; set +a; test -n "$$MIGRATION_DATABASE_URL" || { echo "MIGRATION_DATABASE_URL is required"; exit 1; }; $(GO) run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir $(MIGRATIONS_DIR) postgres "$$MIGRATION_DATABASE_URL" down
 
 migrate-status: env ## Show migration status
-	@set -a; source ./.env; set +a; $(GO) run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir $(MIGRATIONS_DIR) postgres "$$DATABASE_URL" status
+	@set -a; source ./.env; set +a; test -n "$$MIGRATION_DATABASE_URL" || { echo "MIGRATION_DATABASE_URL is required"; exit 1; }; $(GO) run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir $(MIGRATIONS_DIR) postgres "$$MIGRATION_DATABASE_URL" status
 
 db-shell: env ## Open a PostgreSQL shell
 	docker compose exec postgres psql -U postgres -d mycloud

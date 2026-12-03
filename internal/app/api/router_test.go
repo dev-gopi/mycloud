@@ -15,7 +15,7 @@ type fakeReadiness struct{ err error }
 func (f fakeReadiness) Ping(context.Context) error { return f.err }
 
 func TestHealthz(t *testing.T) {
-	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test")
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test", nil, nil, nil, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
@@ -25,7 +25,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestReadyzUnavailableWhenDatabaseFails(t *testing.T) {
-	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{err: errors.New("database unavailable")}, "test")
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{err: errors.New("database unavailable")}, "test", nil, nil, nil, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)

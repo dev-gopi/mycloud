@@ -7,10 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 
-	// "time"
-
+	"github.com/your-org/mycloud/internal/modules/iam"
+	"github.com/your-org/mycloud/internal/modules/identity"
+	"github.com/your-org/mycloud/internal/modules/tenancy"
+	"github.com/your-org/mycloud/internal/platform/authn"
 	"github.com/your-org/mycloud/internal/platform/config"
 	"github.com/your-org/mycloud/internal/platform/database"
+	"github.com/your-org/mycloud/internal/platform/ratelimit"
+	"github.com/your-org/mycloud/internal/platform/secretbox"
 )
 
 func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version string) error {
@@ -23,9 +27,31 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	}
 	defer pool.Close()
 
+	verifier, err := authn.NewVerifier(ctx, authn.Config{
+		IssuerURL:        cfg.OIDCIssuerURL,
+		Audience:         cfg.OIDCAudience,
+		AllowedClientIDs: cfg.OIDCAllowedClientIDs,
+		AllowHTTP:        cfg.AppEnv == "development",
+	})
+	if err != nil {
+		return fmt.Errorf("initialize OIDC verifier: %w", err)
+	}
+	logger.Info("oidc_verifier_initialized", slog.String("issuer", cfg.OIDCIssuerURL), slog.String("audience", cfg.OIDCAudience))
+
+	userRepository := identity.NewRepository(pool)
+	tenancyRepository := tenancy.NewRepository(pool)
+	invitationCipher, err := secretbox.NewAESGCM(cfg.InvitationEncryptionKey, cfg.InvitationEncryptionKeyID)
+	if err != nil {
+		return fmt.Errorf("initialize invitation token encryption: %w", err)
+	}
+	invitationLimiter := ratelimit.NewPostgres(pool)
+	invitationService := tenancy.NewInvitationService(tenancyRepository, invitationLimiter, invitationCipher)
+	membershipLimiter := ratelimit.NewPostgres(pool)
+	membershipService := tenancy.NewMembershipService(tenancyRepository, membershipLimiter)
+	authorizationRepository := iam.NewRepository(pool)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           NewRouter(logger, pool, version),
+		Handler:           NewRouter(logger, pool, version, verifier, userRepository, tenancyRepository, invitationService, membershipService, authorizationRepository),
 		ReadHeaderTimeout: cfg.HTTPReadTimeout,
 		ReadTimeout:       cfg.HTTPReadTimeout,
 		WriteTimeout:      cfg.HTTPWriteTimeout,

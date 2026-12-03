@@ -3,12 +3,17 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"log/slog"
+
+	"github.com/your-org/mycloud/internal/modules/iam"
+	"github.com/your-org/mycloud/internal/modules/identity"
+	"github.com/your-org/mycloud/internal/modules/tenancy"
+	"github.com/your-org/mycloud/internal/platform/authn"
 )
 
 type readinessChecker interface {
@@ -22,7 +27,17 @@ type apiResponse struct {
 	Timestamp time.Time `json:"timestamp"`
 }
 
-func NewRouter(logger *slog.Logger, db readinessChecker, version string) http.Handler {
+func NewRouter(
+	logger *slog.Logger,
+	db readinessChecker,
+	version string,
+	verifier authn.TokenVerifier,
+	users identity.UserSynchronizer,
+	tenancyService tenancy.Service,
+	invitationService tenancy.InvitationApplication,
+	membershipService tenancy.MembershipApplication,
+	authorizer iam.Authorizer,
+) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
@@ -30,9 +45,7 @@ func NewRouter(logger *slog.Logger, db readinessChecker, version string) http.Ha
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, apiResponse{
-			Status:    "ok",
-			Service:   "mycloud-api",
-			Timestamp: time.Now().UTC(),
+			Status: "ok", Service: "mycloud-api", Timestamp: time.Now().UTC(),
 		})
 	})
 
@@ -42,29 +55,66 @@ func NewRouter(logger *slog.Logger, db readinessChecker, version string) http.Ha
 		if err := db.Ping(ctx); err != nil {
 			logger.WarnContext(req.Context(), "readiness_check_failed", slog.String("dependency", "postgresql"), slog.Any("error", err))
 			writeJSON(w, http.StatusServiceUnavailable, apiResponse{
-				Status:    "not_ready",
-				Service:   "mycloud-api",
-				Timestamp: time.Now().UTC(),
+				Status: "not_ready", Service: "mycloud-api", Timestamp: time.Now().UTC(),
 			})
 			return
 		}
 		writeJSON(w, http.StatusOK, apiResponse{
-			Status:    "ready",
-			Service:   "mycloud-api",
-			Timestamp: time.Now().UTC(),
+			Status: "ready", Service: "mycloud-api", Timestamp: time.Now().UTC(),
 		})
 	})
 
 	apiInfo := func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, apiResponse{
-			Status:    "scaffold",
-			Service:   "mycloud-api",
-			Version:   version,
-			Timestamp: time.Now().UTC(),
+			Status: "scaffold", Service: "mycloud-api", Version: version, Timestamp: time.Now().UTC(),
 		})
 	}
 	r.Get("/api/v1", apiInfo)
 	r.Get("/api/v1/", apiInfo)
+
+	if verifier != nil && users != nil {
+		r.Route("/api/v1", func(api chi.Router) {
+			api.Use(authn.Middleware(verifier))
+			api.Use(synchronizeIdentityMiddleware(logger, users))
+
+			api.Get("/me", func(w http.ResponseWriter, req *http.Request) {
+				user, ok := identity.AuthenticatedUserFromContext(req.Context())
+				if !ok {
+					writeError(w, http.StatusUnauthorized, "missing_principal", "Authenticated user is unavailable")
+					return
+				}
+				writeJSON(w, http.StatusOK, user)
+			})
+
+			if tenancyService != nil {
+				handlers := tenancyHandlers{service: tenancyService}
+				api.Post("/organizations", handlers.createOrganization)
+				api.Get("/organizations", handlers.listOrganizations)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.read")).Get("/organizations/{organizationID}", handlers.getOrganization)
+				api.With(requireOrganizationPermission(logger, authorizer, "projects.create")).Post("/organizations/{organizationID}/projects", handlers.createProject)
+				api.With(requireOrganizationPermission(logger, authorizer, "projects.read")).Get("/organizations/{organizationID}/projects", handlers.listProjects)
+				api.With(requireProjectPermission(logger, authorizer, "projects.read")).Get("/projects/{projectID}", handlers.getProject)
+			}
+			if invitationService != nil {
+				handlers := invitationHandlers{service: invitationService}
+				// Acceptance is authorized by possession of a valid invitation token
+				// plus a verified authenticated identity; it is not an org-member action.
+				api.Post("/invitations/accept", handlers.accept)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/invitations", handlers.create)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.read")).Get("/organizations/{organizationID}/invitations", handlers.list)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Delete("/organizations/{organizationID}/invitations/{invitationID}", handlers.revoke)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/invitations/{invitationID}/resend", handlers.resend)
+			}
+			if membershipService != nil {
+				handlers := membershipHandlers{service: membershipService}
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.read")).Get("/organizations/{organizationID}/members", handlers.list)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.role_bindings.manage")).Patch("/organizations/{organizationID}/members/{memberUserID}/role", handlers.changeRole)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/members/{memberUserID}/suspend", handlers.suspend)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/members/{memberUserID}/reactivate", handlers.reactivate)
+				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Delete("/organizations/{organizationID}/members/{memberUserID}", handlers.remove)
+			}
+		})
+	}
 
 	return r
 }
