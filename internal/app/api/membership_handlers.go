@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/your-org/mycloud/internal/modules/identity"
-	"github.com/your-org/mycloud/internal/modules/tenancy"
+	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
 )
 
 type membershipHandlers struct {

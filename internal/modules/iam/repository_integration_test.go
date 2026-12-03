@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-org/mycloud/internal/platform/dbscope"
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 func TestAuthorizationRepositoryIntegration(t *testing.T) {

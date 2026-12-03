@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-org/mycloud/internal/modules/tenancy"
-	"github.com/your-org/mycloud/internal/platform/secretbox"
+	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
+	"github.com/dev-gopi/mycloud/internal/platform/secretbox"
 )
 
 type fakeStore struct {

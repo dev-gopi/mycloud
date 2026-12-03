@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/your-org/mycloud/internal/platform/dbscope"
 )
 
 // TestProjectRLSIsolationIntegration verifies that tenancy.projects is protected

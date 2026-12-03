@@ -9,9 +9,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/dev-gopi/mycloud/internal/modules/iam"
+	"github.com/dev-gopi/mycloud/internal/modules/identity"
 	"github.com/go-chi/chi/v5"
-	"github.com/your-org/mycloud/internal/modules/iam"
-	"github.com/your-org/mycloud/internal/modules/identity"
 )
 
 type fakeIAMAuthorizer struct {

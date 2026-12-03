@@ -7,14 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/your-org/mycloud/internal/modules/iam"
-	"github.com/your-org/mycloud/internal/modules/identity"
-	"github.com/your-org/mycloud/internal/modules/tenancy"
-	"github.com/your-org/mycloud/internal/platform/authn"
-	"github.com/your-org/mycloud/internal/platform/config"
-	"github.com/your-org/mycloud/internal/platform/database"
-	"github.com/your-org/mycloud/internal/platform/ratelimit"
-	"github.com/your-org/mycloud/internal/platform/secretbox"
+	"github.com/dev-gopi/mycloud/internal/modules/iam"
+	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
+	"github.com/dev-gopi/mycloud/internal/platform/authn"
+	"github.com/dev-gopi/mycloud/internal/platform/config"
+	"github.com/dev-gopi/mycloud/internal/platform/database"
+	"github.com/dev-gopi/mycloud/internal/platform/ratelimit"
+	"github.com/dev-gopi/mycloud/internal/platform/secretbox"
 )
 
 func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version string) error {

@@ -8,11 +8,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/your-org/mycloud/internal/modules/notifications/outbox"
-	"github.com/your-org/mycloud/internal/platform/config"
-	"github.com/your-org/mycloud/internal/platform/database"
-	"github.com/your-org/mycloud/internal/platform/logging"
-	"github.com/your-org/mycloud/internal/platform/secretbox"
+	"github.com/dev-gopi/mycloud/internal/modules/notifications/outbox"
+	"github.com/dev-gopi/mycloud/internal/platform/config"
+	"github.com/dev-gopi/mycloud/internal/platform/database"
+	"github.com/dev-gopi/mycloud/internal/platform/logging"
+	"github.com/dev-gopi/mycloud/internal/platform/secretbox"
 )
 
 var version = "dev"

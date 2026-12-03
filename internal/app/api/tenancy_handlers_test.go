@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-org/mycloud/internal/modules/identity"
-	"github.com/your-org/mycloud/internal/modules/tenancy"
-	"github.com/your-org/mycloud/internal/platform/authn"
+	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
+	"github.com/dev-gopi/mycloud/internal/platform/authn"
 )
 
 const testUserID = "f1a9c44a-bd09-4c31-b58d-809ac6c55c5b"

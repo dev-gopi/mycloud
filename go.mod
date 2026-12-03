@@ -1,4 +1,4 @@
-module github.com/your-org/mycloud
+module github.com/dev-gopi/mycloud
 
 go 1.27.0
 

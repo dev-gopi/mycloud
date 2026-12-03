@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-org/mycloud/internal/platform/secretbox"
+	"github.com/dev-gopi/mycloud/internal/platform/secretbox"
 )
 
 type fakeInvitationRepository struct {

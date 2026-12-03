@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/your-org/mycloud/internal/platform/dbscope"
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 type Repository struct {

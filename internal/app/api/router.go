@@ -10,10 +10,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/your-org/mycloud/internal/modules/iam"
-	"github.com/your-org/mycloud/internal/modules/identity"
-	"github.com/your-org/mycloud/internal/modules/tenancy"
-	"github.com/your-org/mycloud/internal/platform/authn"
+	"github.com/dev-gopi/mycloud/internal/modules/iam"
+	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
+	"github.com/dev-gopi/mycloud/internal/platform/authn"
 )
 
 type readinessChecker interface {

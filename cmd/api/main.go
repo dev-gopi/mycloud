@@ -7,9 +7,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/your-org/mycloud/internal/app/api"
-	"github.com/your-org/mycloud/internal/platform/config"
-	"github.com/your-org/mycloud/internal/platform/logging"
+	"github.com/dev-gopi/mycloud/internal/app/api"
+	"github.com/dev-gopi/mycloud/internal/platform/config"
+	"github.com/dev-gopi/mycloud/internal/platform/logging"
 )
 
 var version = "dev"

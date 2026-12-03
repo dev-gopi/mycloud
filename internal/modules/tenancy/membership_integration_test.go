@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-org/mycloud/internal/platform/dbscope"
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 func TestOrganizationMembershipManagementIntegration(t *testing.T) {

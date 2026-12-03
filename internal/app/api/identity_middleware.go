@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/your-org/mycloud/internal/modules/identity"
-	"github.com/your-org/mycloud/internal/platform/authn"
+	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/platform/authn"
 )
 
 type identitySynchronizer interface {

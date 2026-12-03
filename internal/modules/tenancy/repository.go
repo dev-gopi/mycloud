@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/your-org/mycloud/internal/platform/dbscope"
+	"github.com/dev-gopi/mycloud/internal/platform/dbscope"
 )
 
 const (

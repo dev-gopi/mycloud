@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/your-org/mycloud/internal/modules/tenancy"
+	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
 )
 
 var ErrLeaseLost = errors.New("outbox event lease was lost")
