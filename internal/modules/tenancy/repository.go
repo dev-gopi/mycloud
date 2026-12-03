@@ -204,7 +204,7 @@ WHERE om.organization_id = $1::uuid
   AND o.status = 'active'
   AND rp.permission_key = 'projects.create'
 LIMIT 1
-FOR SHARE OF om, o, rb, rp
+FOR SHARE OF om, o, rb
 `, organizationID, userID).Scan(&permissionBindingID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Project{}, ErrForbidden

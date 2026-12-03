@@ -84,8 +84,12 @@ SELECT format(
 GRANT mycloud_owner TO mycloud_migrator
     WITH INHERIT FALSE, SET TRUE;
 
-GRANT mycloud_rls TO mycloud_owner
-    WITH INHERIT FALSE, SET TRUE;
+-- GRANT mycloud_rls TO mycloud_owner
+--     WITH INHERIT FALSE, SET TRUE;
+
+-- The RLS helper is reserved for SECURITY DEFINER function ownership.
+-- The database owner must never be able to assume this role.
+REVOKE mycloud_rls FROM mycloud_owner;
 
 
 -- 6. Database connection permissions.

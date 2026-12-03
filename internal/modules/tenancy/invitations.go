@@ -458,7 +458,7 @@ WHERE om.organization_id = $1::uuid
   AND om.status = 'active'
   AND o.status = 'active'
   AND rp.permission_key = 'organizations.members.manage'
-FOR SHARE OF om, o, rb, rp
+FOR SHARE OF om, o, rb
 `, organizationID, actorUserID)
 	if err != nil {
 		return nil, fmt.Errorf("authorize invitation management: %w", err)
