@@ -14,6 +14,9 @@
 - Ownership transfer for the new SECURITY DEFINER helpers and explicit owner maintenance policy for project RLS cleanup.
 - Integration test `TestTenantRLSPhase148Integration` and expanded `make test-rls` target.
 - One-command apply and rollback scripts.
+- Column-level API SELECT/INSERT/UPDATE grants on `identity.users`; the API can read only OIDC identifiers, membership display fields and account status, but not identity timestamps or unrelated columns.
+- PostgreSQL-backed CI with migration/role setup, integration/RLS tests, rollback/reapply verification, and API/outbox runtime image builds.
+- Generated local worker binary and Python bytecode cleanup/ignore rules.
 
 ## Apply
 
@@ -39,7 +42,7 @@ make test-rls
 
 ## Security model
 
-`mycloud_app` remains non-superuser and NOBYPASSRLS. `mycloud_worker` can process outbox events and call only the invitation validation predicate. `mycloud_migrator` can SET ROLE to `mycloud_owner`, but neither owner nor runtime roles can assume `mycloud_rls`. The `mycloud_rls` role is NOLOGIN, has BYPASSRLS solely for constrained SECURITY DEFINER helpers, and has SELECT-only access to the dependencies required by those functions.
+`mycloud_app` remains non-superuser and NOBYPASSRLS. Its `identity.users` privileges are column-scoped: it can insert OIDC-synchronized identity fields and update profile/authentication fields, but cannot update account status or immutable issuer/subject identifiers. `mycloud_worker` can process outbox events and call only the invitation validation predicate. `mycloud_migrator` can SET ROLE to `mycloud_owner`, but neither owner nor runtime roles can assume `mycloud_rls`. The `mycloud_rls` role is NOLOGIN, has BYPASSRLS solely for constrained SECURITY DEFINER helpers, and has SELECT-only access to the dependencies required by those functions. Its `identity.users` reads are restricted to `id`, `email`, `email_verified`, and `status`.
 
 ## Rollback
 
@@ -49,4 +52,4 @@ After stopping API/worker processes, use:
 ./scripts/rollback-phase-1.4.8.sh
 ```
 
-The script transfers the new helper-function ownership back to `mycloud_owner` as PostgreSQL administrator and then rolls back the latest Goose migration. Migration `00008` and project RLS remain in place.
+The script verifies that migration 00010 is the latest applied version, transfers Phase 1.4.8 helper ownership back to `mycloud_owner`, and rolls back migrations 00010 and 00009. This disables tenant-wide RLS on the six Phase 1.4.8 tables. Migration 00008 and project RLS remain in place. Take a database backup and stop API/worker processes before using it.

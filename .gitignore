@@ -22,3 +22,8 @@ web/dist/
 # Logs and temporary files
 *.log
 /tmp/
+
+# Generated local executables and Python bytecode
+/outbox-worker
+__pycache__/
+*.py[cod]

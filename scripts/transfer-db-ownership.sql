@@ -94,7 +94,6 @@ GRANT USAGE ON SCHEMA
 TO mycloud_rls;
 
 GRANT SELECT ON
-    identity.users,
     tenancy.organizations,
     tenancy.organization_memberships,
     tenancy.project_memberships,
@@ -104,6 +103,16 @@ GRANT SELECT ON
     iam.role_bindings,
     iam.role_permissions
 TO mycloud_rls;
+
+-- Even the BYPASSRLS helper receives only the identity fields its audited
+-- predicates consume. It never needs OIDC issuer/subject or profile names.
+REVOKE SELECT ON identity.users FROM mycloud_rls;
+REVOKE SELECT (
+    id, issuer, subject, email, email_verified, display_name, status,
+    last_authenticated_at, created_at, updated_at
+) ON identity.users FROM mycloud_rls;
+GRANT SELECT (id, email, email_verified, status)
+ON identity.users TO mycloud_rls;
 
 GRANT EXECUTE ON FUNCTION app_private.current_user_id()
     TO mycloud_rls;
@@ -161,8 +170,47 @@ FROM PUBLIC, mycloud_app, mycloud_worker;
 
 -- ------------------------------------------------------------
 -- API: identity
+-- The API synchronizes OIDC-authenticated identity fields only. It must not
+-- be able to change account status, issuer/subject identity, primary key, or
+-- creation timestamps through a broad table-level INSERT/UPDATE grant.
+-- SELECT remains table-wide because identity lookup and tenant predicates
+-- resolve local users by issuer/subject and need verified profile fields.
 -- ------------------------------------------------------------
-GRANT SELECT, INSERT, UPDATE ON identity.users TO mycloud_app;
+REVOKE SELECT, INSERT, UPDATE ON identity.users FROM mycloud_app;
+REVOKE SELECT (
+    id, issuer, subject, email, email_verified, display_name, status,
+    last_authenticated_at, created_at, updated_at
+) ON identity.users FROM mycloud_app;
+REVOKE INSERT (
+    id, issuer, subject, email, email_verified, display_name, status,
+    last_authenticated_at, created_at, updated_at
+) ON identity.users FROM mycloud_app;
+REVOKE UPDATE (
+    id, issuer, subject, email, email_verified, display_name, status,
+    last_authenticated_at, created_at, updated_at
+) ON identity.users FROM mycloud_app;
+
+-- The API reads only columns used by the identity synchronizer and tenant
+-- membership views. The global identity table is intentionally not tenant-RLS
+-- scoped, so do not grant table-wide SELECT.
+GRANT SELECT (
+    id, issuer, subject, email, email_verified, display_name, status
+) ON identity.users TO mycloud_app;
+GRANT INSERT (
+    issuer,
+    subject,
+    email,
+    email_verified,
+    display_name,
+    last_authenticated_at
+) ON identity.users TO mycloud_app;
+GRANT UPDATE (
+    email,
+    email_verified,
+    display_name,
+    last_authenticated_at,
+    updated_at
+) ON identity.users TO mycloud_app;
 
 -- ------------------------------------------------------------
 -- API: tenancy
@@ -309,6 +357,81 @@ BEGIN
 
     IF has_table_privilege('mycloud_app', 'iam.role_permissions', 'UPDATE') THEN
         RAISE EXCEPTION 'mycloud_app must not UPDATE the IAM permission catalog';
+    END IF;
+
+    IF has_table_privilege('mycloud_rls', 'identity.users', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_rls must use column-level identity read privileges';
+    END IF;
+    IF NOT has_column_privilege('mycloud_rls', 'identity.users', 'id', 'SELECT')
+       OR NOT has_column_privilege('mycloud_rls', 'identity.users', 'email', 'SELECT')
+       OR NOT has_column_privilege('mycloud_rls', 'identity.users', 'email_verified', 'SELECT')
+       OR NOT has_column_privilege('mycloud_rls', 'identity.users', 'status', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_rls is missing a required identity helper read column privilege';
+    END IF;
+    IF has_column_privilege('mycloud_rls', 'identity.users', 'issuer', 'SELECT')
+       OR has_column_privilege('mycloud_rls', 'identity.users', 'subject', 'SELECT')
+       OR has_column_privilege('mycloud_rls', 'identity.users', 'display_name', 'SELECT')
+       OR has_column_privilege('mycloud_rls', 'identity.users', 'last_authenticated_at', 'SELECT')
+       OR has_column_privilege('mycloud_rls', 'identity.users', 'created_at', 'SELECT')
+       OR has_column_privilege('mycloud_rls', 'identity.users', 'updated_at', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_rls has unnecessary identity read column privileges';
+    END IF;
+
+    IF has_table_privilege('mycloud_app', 'identity.users', 'SELECT')
+       OR has_table_privilege('mycloud_app', 'identity.users', 'INSERT')
+       OR has_table_privilege('mycloud_app', 'identity.users', 'UPDATE') THEN
+        RAISE EXCEPTION 'mycloud_app must use column-level SELECT/INSERT/UPDATE privileges on identity.users';
+    END IF;
+
+    IF NOT has_column_privilege('mycloud_app', 'identity.users', 'id', 'SELECT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'issuer', 'SELECT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'subject', 'SELECT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'email', 'SELECT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'email_verified', 'SELECT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'display_name', 'SELECT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'status', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_app is missing a required identity read column privilege';
+    END IF;
+
+    IF has_column_privilege('mycloud_app', 'identity.users', 'created_at', 'SELECT')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'updated_at', 'SELECT')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'last_authenticated_at', 'SELECT') THEN
+        RAISE EXCEPTION 'mycloud_app has unnecessary identity timestamp read privileges';
+    END IF;
+
+    IF has_column_privilege('mycloud_app', 'identity.users', 'status', 'UPDATE')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'issuer', 'UPDATE')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'subject', 'UPDATE') THEN
+        RAISE EXCEPTION 'mycloud_app must not modify identity status or immutable OIDC subject fields';
+    END IF;
+
+    IF NOT has_column_privilege('mycloud_app', 'identity.users', 'issuer', 'INSERT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'subject', 'INSERT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'email', 'INSERT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'email_verified', 'INSERT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'display_name', 'INSERT')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'last_authenticated_at', 'INSERT') THEN
+        RAISE EXCEPTION 'mycloud_app is missing the identity INSERT column privileges';
+    END IF;
+
+    IF has_column_privilege('mycloud_app', 'identity.users', 'id', 'INSERT')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'status', 'INSERT')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'created_at', 'INSERT')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'updated_at', 'INSERT') THEN
+        RAISE EXCEPTION 'mycloud_app has unnecessary identity INSERT column privileges';
+    END IF;
+
+    IF NOT has_column_privilege('mycloud_app', 'identity.users', 'email', 'UPDATE')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'email_verified', 'UPDATE')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'display_name', 'UPDATE')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'last_authenticated_at', 'UPDATE')
+       OR NOT has_column_privilege('mycloud_app', 'identity.users', 'updated_at', 'UPDATE') THEN
+        RAISE EXCEPTION 'mycloud_app is missing the identity UPDATE column privileges';
+    END IF;
+
+    IF has_column_privilege('mycloud_app', 'identity.users', 'id', 'UPDATE')
+       OR has_column_privilege('mycloud_app', 'identity.users', 'created_at', 'UPDATE') THEN
+        RAISE EXCEPTION 'mycloud_app has unnecessary identity UPDATE column privileges';
     END IF;
 
     IF has_table_privilege('mycloud_worker', 'tenancy.invitations', 'SELECT') THEN

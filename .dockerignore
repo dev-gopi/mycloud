@@ -5,3 +5,7 @@
 **/node_modules
 **/coverage.out
 **/*.log
+/outbox-worker
+**/__pycache__
+**/*.pyc
+**/*.pyo

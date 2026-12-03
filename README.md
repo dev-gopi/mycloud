@@ -28,7 +28,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 
 `scripts/bootstrap-env.sh` generates a `.env` with random local credentials and correctly aligned API, worker and migration URLs. `.env.example` documents the required settings. Do not commit `.env`; preserve `INVITATION_ENCRYPTION_KEY` when encrypted outbox events are pending.
 
-The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes.
+The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes. GitHub Actions builds both runtime images and runs the same database-backed integration/RLS workflow on pushes and pull requests, including a rollback/reapply check.
 
 ## Useful commands
 
@@ -41,15 +41,15 @@ make test-rls
 make migrate-status
 ```
 
-Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md).
+Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md). Release scope and remaining placeholders: [`RELEASE_READINESS_PHASE_1_4.md`](RELEASE_READINESS_PHASE_1_4.md).
 
 ## Security boundaries
 
 - PostgreSQL is the source of truth; runtime roles are non-superuser and `NOBYPASSRLS`.
-- `mycloud_app` cannot modify the IAM permission catalog or audit history.
+- `mycloud_app` cannot modify the IAM permission catalog or audit history. Its `identity.users` SELECT/INSERT/UPDATE privileges are column-scoped to OIDC synchronization and membership display; it cannot read unrelated identity timestamps or change account status or issuer/subject identifiers.
 - `mycloud_worker` processes outbox events and uses a narrow invitation-validation predicate; it cannot read tenant invitation or organization rows directly.
 - `mycloud_migrator` can explicitly `SET ROLE mycloud_owner`; neither runtime role nor `mycloud_owner` can assume `mycloud_rls`.
-- `mycloud_rls` is `NOLOGIN`, has `BYPASSRLS`, and owns only reviewed `SECURITY DEFINER` helpers with fixed search paths and limited SELECT grants.
+- `mycloud_rls` is `NOLOGIN`, has `BYPASSRLS`, and owns only reviewed `SECURITY DEFINER` helpers with fixed search paths and limited SELECT grants; its identity-table reads are limited to user ID, email, email-verification state, and account status.
 - Tenant context uses transaction-local PostgreSQL settings. It prevents accidental unscoped access through repository code, but it is not a defense against arbitrary SQL execution under the API database role; parameterized SQL and application authorization remain mandatory.
 
 ## Status

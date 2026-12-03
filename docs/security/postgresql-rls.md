@@ -51,11 +51,11 @@ Organization membership management and IAM role-binding management are separate 
 
 ## Database role model
 
-- `mycloud_app`: API runtime role; no `BYPASSRLS`, no schema ownership, and read-only access to IAM permission catalogs.
+- `mycloud_app`: API runtime role; no `BYPASSRLS`, no schema ownership, and read-only access to IAM permission catalogs. `identity.users` SELECT is restricted to `id`, `issuer`, `subject`, `email`, `email_verified`, `display_name`, and `status`; INSERT/UPDATE are separately column-scoped to the OIDC synchronizer. The API cannot read unrelated identity timestamps or modify `status`, `issuer`, or `subject`.
 - `mycloud_worker`: outbox worker; can claim/update outbox events and validate an invitation through one narrow security-definer predicate. It cannot directly SELECT invitations or organizations.
 - `mycloud_migrator`: login used for migrations, with explicit `SET ROLE mycloud_owner` through `MIGRATION_DATABASE_URL`.
 - `mycloud_owner`: `NOLOGIN`, `NOBYPASSRLS` owner/maintenance role. It cannot assume `mycloud_rls`.
-- `mycloud_rls`: `NOLOGIN` security-definer owner with `BYPASSRLS` and SELECT-only access to the rows required by audited helper functions. No runtime role can assume it.
+- `mycloud_rls`: `NOLOGIN` security-definer owner with `BYPASSRLS` and SELECT-only access to the rows required by audited helper functions. On `identity.users`, it can read only `id`, `email`, `email_verified`, and `status`. No runtime role can assume it.
 
 `mycloud_rls` is powerful by design. Keep it `NOLOGIN`, do not grant it to runtime/migration roles, and keep its table grants limited to the security-definer query dependencies. Review each SECURITY DEFINER function's fixed `search_path` and owner whenever adding a helper.
 
@@ -68,7 +68,9 @@ chmod +x scripts/apply-phase-1.4.8.sh
 ./scripts/apply-phase-1.4.8.sh
 ```
 
-The script starts local dependencies, bootstraps database roles, applies migrations, transfers new security-definer function ownership, and runs unit, vet, race, integration and RLS checks.
+The script starts local dependencies, bootstraps database roles, applies migrations, transfers security-definer function ownership and least-privilege column grants, and runs unit, vet, race, integration and RLS checks.
+
+The PostgreSQL-backed GitHub Actions job applies all migrations and ownership grants, runs unit/static/race/integration/RLS tests, then exercises a guarded rollback of migrations 00010 and 00009 and reapplies them. The ordinary Go CI job also builds both unprivileged runtime images.
 
 The RLS integration tests verify:
 

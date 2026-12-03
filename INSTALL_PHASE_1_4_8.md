@@ -15,7 +15,7 @@ chmod +x scripts/apply-phase-1.4.8.sh scripts/rollback-phase-1.4.8.sh
 ./scripts/apply-phase-1.4.8.sh
 ```
 
-The apply script starts PostgreSQL, Redis and RabbitMQ; idempotently bootstraps database roles; applies Goose migrations; transfers ownership and runtime grants; then runs formatting, unit tests, vet, race tests, all PostgreSQL integration tests and both project/tenant RLS tests.
+The apply script starts PostgreSQL, Redis and RabbitMQ; idempotently bootstraps database roles; applies Goose migrations; transfers ownership and runtime grants; then runs formatting, unit tests, vet, race tests, all PostgreSQL integration tests and both project/tenant RLS tests. The ownership transfer limits API identity reads and writes to explicit columns. GitHub Actions repeats these checks against a disposable database and exercises rollback/reapply.
 
 Use Go 1.27.4 as pinned by `go.mod`. Keep the existing `.env` and `INVITATION_ENCRYPTION_KEY`; do not replace credentials or encryption keys when pending encrypted outbox events exist.
 
@@ -35,4 +35,4 @@ Stop the API and outbox worker first, then run:
 ./scripts/rollback-phase-1.4.8.sh
 ```
 
-The rollback asks for the confirmation string `ROLLBACK-1.4.8`, returns the Phase 1.4.8 SECURITY DEFINER helpers to `mycloud_owner`, and rolls back only the latest Goose migration. Phase 1.4.6 project RLS remains enabled.
+The rollback asks for `ROLLBACK-1.4.8`, verifies migration 00010 is the latest applied version, returns the Phase 1.4.8 helpers to `mycloud_owner`, and rolls back both 00010 and 00009. This removes tenant-wide RLS from organizations, memberships, invitations, IAM role bindings and audit events. Phase 1.4.6 project RLS (00008) remains enabled. Stop API/worker processes and take a database backup first.
