@@ -58,12 +58,13 @@ VALUES ($1, $2, $3::uuid) RETURNING id::text
 	if err := dbscope.SetTenantContext(ctx, tx, ownerID, organizationID); err != nil {
 		t.Fatalf("set organization tenant context: %v", err)
 	}
+	// The organization creator may bootstrap only their own active membership.
+	// Grant the owner role before adding the ordinary member through RLS.
 	if _, err := tx.Exec(ctx, `
 INSERT INTO tenancy.organization_memberships (organization_id, user_id, status, joined_at)
-VALUES ($1::uuid, $2::uuid, 'active', NOW()),
-       ($1::uuid, $3::uuid, 'active', NOW())
-`, organizationID, ownerID, memberID); err != nil {
-		t.Fatalf("create organization memberships: %v", err)
+VALUES ($1::uuid, $2::uuid, 'active', NOW())
+`, organizationID, ownerID); err != nil {
+		t.Fatalf("create owner organization membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO iam.role_bindings (organization_id, project_id, user_id, scope_type, role_id, granted_by_user_id)
@@ -71,6 +72,12 @@ SELECT $1::uuid, NULL, $2::uuid, 'organization', r.id, $2::uuid
 FROM iam.roles r WHERE r.scope_type = 'organization' AND r.role_key = 'owner'
 `, organizationID, ownerID); err != nil {
 		t.Fatalf("grant owner role: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO tenancy.organization_memberships (organization_id, user_id, status, joined_at)
+VALUES ($1::uuid, $2::uuid, 'active', NOW())
+`, organizationID, memberID); err != nil {
+		t.Fatalf("create member organization membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO iam.role_bindings (organization_id, project_id, user_id, scope_type, role_id, granted_by_user_id)
@@ -88,12 +95,12 @@ VALUES ($1::uuid, 'Membership Project', $2, $3::uuid) RETURNING id::text
 `, organizationID, "membership-project-"+suffix, ownerID).Scan(&projectID); err != nil {
 		t.Fatalf("create project: %v", err)
 	}
+	// Bootstrap the project creator's membership and admin binding first.
 	if _, err := tx.Exec(ctx, `
 INSERT INTO tenancy.project_memberships (organization_id, project_id, user_id, status)
-VALUES ($1::uuid, $2::uuid, $3::uuid, 'active'),
-       ($1::uuid, $2::uuid, $4::uuid, 'active')
-`, organizationID, projectID, memberID, ownerID); err != nil {
-		t.Fatalf("create project memberships: %v", err)
+VALUES ($1::uuid, $2::uuid, $3::uuid, 'active')
+`, organizationID, projectID, ownerID); err != nil {
+		t.Fatalf("create project owner membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO iam.role_bindings (organization_id, project_id, user_id, scope_type, role_id, granted_by_user_id)
@@ -101,6 +108,12 @@ SELECT $1::uuid, $2::uuid, $3::uuid, 'project', r.id, $3::uuid
 FROM iam.roles r WHERE r.scope_type = 'project' AND r.role_key = 'admin'
 `, organizationID, projectID, ownerID); err != nil {
 		t.Fatalf("grant project admin role: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO tenancy.project_memberships (organization_id, project_id, user_id, status)
+VALUES ($1::uuid, $2::uuid, $3::uuid, 'active')
+`, organizationID, projectID, memberID); err != nil {
+		t.Fatalf("create project member membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO iam.role_bindings (organization_id, project_id, user_id, scope_type, role_id, granted_by_user_id)

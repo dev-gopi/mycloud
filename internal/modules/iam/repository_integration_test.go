@@ -46,11 +46,16 @@ func TestAuthorizationRepositoryIntegration(t *testing.T) {
 	if err := dbscope.SetTenantContext(ctx, tx, ownerID, organizationID); err != nil {
 		t.Fatalf("set organization tenant context: %v", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.organization_memberships (organization_id,user_id,status) VALUES ($1::uuid,$2::uuid,'active'),($1::uuid,$3::uuid,'active')`, organizationID, ownerID, memberID); err != nil {
-		t.Fatalf("create organization memberships: %v", err)
+	// Bootstrap only the creator's own membership. RLS intentionally does not
+	// let a creator add another user until the owner role has been granted.
+	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.organization_memberships (organization_id,user_id,status) VALUES ($1::uuid,$2::uuid,'active')`, organizationID, ownerID); err != nil {
+		t.Fatalf("create owner organization membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO iam.role_bindings (organization_id,project_id,user_id,scope_type,role_id,granted_by_user_id) SELECT $1::uuid,NULL,$2::uuid,'organization',id,$2::uuid FROM iam.roles WHERE scope_type='organization' AND role_key='owner'`, organizationID, ownerID); err != nil {
 		t.Fatalf("grant owner organization role: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.organization_memberships (organization_id,user_id,status) VALUES ($1::uuid,$2::uuid,'active')`, organizationID, memberID); err != nil {
+		t.Fatalf("create member organization membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO iam.role_bindings (organization_id,project_id,user_id,scope_type,role_id,granted_by_user_id) SELECT $1::uuid,NULL,$2::uuid,'organization',id,$3::uuid FROM iam.roles WHERE scope_type='organization' AND role_key='member'`, organizationID, memberID, ownerID); err != nil {
 		t.Fatalf("grant member organization role: %v", err)
@@ -64,11 +69,16 @@ func TestAuthorizationRepositoryIntegration(t *testing.T) {
 	if err := tx.QueryRow(ctx, `INSERT INTO tenancy.projects (organization_id,name,slug,created_by_user_id) VALUES ($1::uuid,'Other Project',$2,$3::uuid) RETURNING id::text`, organizationID, "iam-other-project-"+suffix, ownerID).Scan(&otherProjectID); err != nil {
 		t.Fatalf("create other project: %v", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.project_memberships (organization_id,project_id,user_id,status) VALUES ($1::uuid,$2::uuid,$3::uuid,'active'),($1::uuid,$2::uuid,$4::uuid,'active')`, organizationID, projectID, ownerID, memberID); err != nil {
-		t.Fatalf("create project memberships: %v", err)
+	// Bootstrap the project creator's own membership and admin binding first;
+	// only then may the test owner add the ordinary project member.
+	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.project_memberships (organization_id,project_id,user_id,status) VALUES ($1::uuid,$2::uuid,$3::uuid,'active')`, organizationID, projectID, ownerID); err != nil {
+		t.Fatalf("create project owner membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO iam.role_bindings (organization_id,project_id,user_id,scope_type,role_id,granted_by_user_id) SELECT $1::uuid,$2::uuid,$3::uuid,'project',id,$3::uuid FROM iam.roles WHERE scope_type='project' AND role_key='admin'`, organizationID, projectID, ownerID); err != nil {
 		t.Fatalf("grant project admin: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO tenancy.project_memberships (organization_id,project_id,user_id,status) VALUES ($1::uuid,$2::uuid,$3::uuid,'active')`, organizationID, projectID, memberID); err != nil {
+		t.Fatalf("create project member membership: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO iam.role_bindings (organization_id,project_id,user_id,scope_type,role_id,granted_by_user_id) SELECT $1::uuid,$2::uuid,$3::uuid,'project',id,$4::uuid FROM iam.roles WHERE scope_type='project' AND role_key='developer'`, organizationID, projectID, memberID, ownerID); err != nil {
 		t.Fatalf("grant project developer: %v", err)
