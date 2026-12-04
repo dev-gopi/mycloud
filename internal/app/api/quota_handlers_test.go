@@ -38,7 +38,7 @@ func (f *fakeQuotaApplication) SetLimit(_ context.Context, _, organizationID, pr
 	return f.setView, f.setErr
 }
 
-func newQuotaTestRouter(service *fakeQuotaApplication, authorizer *fakeIAMAuthorizer) http.Handler {
+func newQuotaTestRouter(service *fakeQuotaApplication, authorizer iam.Authorizer) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return NewRouter(
 		logger,
