@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/quotas"
 	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
 	"github.com/dev-gopi/mycloud/internal/platform/authn"
 	"github.com/dev-gopi/mycloud/internal/platform/config"
@@ -49,9 +50,11 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	membershipLimiter := ratelimit.NewPostgres(pool)
 	membershipService := tenancy.NewMembershipService(tenancyRepository, membershipLimiter)
 	authorizationRepository := iam.NewRepository(pool)
+	quotaRepository := quotas.NewRepository(pool)
+	quotaService := quotas.NewService(quotaRepository)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           NewRouter(logger, pool, version, verifier, userRepository, tenancyRepository, invitationService, membershipService, authorizationRepository),
+		Handler:           NewRouter(logger, pool, version, verifier, userRepository, tenancyRepository, invitationService, membershipService, authorizationRepository, quotaService),
 		ReadHeaderTimeout: cfg.HTTPReadTimeout,
 		ReadTimeout:       cfg.HTTPReadTimeout,
 		WriteTimeout:      cfg.HTTPWriteTimeout,

@@ -51,16 +51,12 @@ jobs:
           cache-dependency-path: go.sum
       - name: Generate disposable local environment
         run: ./scripts/bootstrap-env.sh
-      - name: Apply migrations and run PostgreSQL integration/RLS tests
-        run: ./scripts/apply-phase-1.4.8.sh
-      - name: Verify full Phase 1.4.8 rollback
-        run: printf 'ROLLBACK-1.4.8\n' | ./scripts/rollback-phase-1.4.8.sh
-      - name: Reapply migrations and verify database tests again
-        run: |
-          make migrate-up
-          ./scripts/transfer-db-ownership.sh
-          make test-integration
-          make test-rls
+      - name: Apply Phase 1.5 and run PostgreSQL integration/RLS tests
+        run: ./scripts/apply-phase-1.5.sh
+      - name: Verify Phase 1.5-only rollback
+        run: printf 'ROLLBACK-1.5\n' | ./scripts/rollback-phase-1.5.sh
+      - name: Reapply Phase 1.5 and verify database tests again
+        run: ./scripts/apply-phase-1.5.sh
       - name: Collect dependency logs on failure
         if: failure()
         run: |

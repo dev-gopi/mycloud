@@ -1,8 +1,25 @@
 # OpenAPI
 
-The live OpenAPI 3.0 contract is embedded in the API binary and served at
-`GET /openapi.yaml`. The interactive Swagger UI is available at `GET /swagger/`.
+The public REST API contract will be added here before the first customer-facing resource endpoints are implemented. Keep the contract versioned alongside the server implementation.
 
-The UI loads Swagger UI assets from the public `unpkg.com` CDN. It is intended
-for development and environments that allow that CDN; the API contract itself
-does not depend on an external service.
+
+## Phase 1.5 quota and usage endpoints
+
+The quota API is IAM-gated and returns reservation-backed counters. Reservation lifecycle commands remain an internal Go interface until resource provisioning APIs are implemented.
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/api/v1/organizations/{organizationID}/quotas` | Organization `quotas.read` |
+| GET | `/api/v1/organizations/{organizationID}/usage` | Organization `usage.read` or `quotas.manage` |
+| PUT | `/api/v1/organizations/{organizationID}/quotas/{resourceKey}` | Organization `quotas.manage` |
+| PUT | `/api/v1/organizations/{organizationID}/projects/{projectID}/quotas/{resourceKey}` | Organization `quotas.manage` |
+| GET | `/api/v1/organizations/{organizationID}/projects/{projectID}/quotas` | Project `quotas.read` or organization `quotas.manage` |
+| GET | `/api/v1/organizations/{organizationID}/projects/{projectID}/usage` | Project `usage.read` or organization `quotas.manage` |
+
+Quota update request body:
+
+```json
+{"hard_limit": 32}
+```
+
+Resource units are defined by the database `quotas.resource_catalog`. Missing organization limits deliberately block reservations; migration 00011 does not seed default numeric limits.

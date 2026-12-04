@@ -11,6 +11,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 - **Phase 1.4.6:** Forced project RLS.
 - **Phase 1.4.7:** Dedicated API, outbox-worker, migration, owner, and RLS-helper database roles.
 - **Phase 1.4.8:** Organization, membership, invitation, IAM role-binding, and audit RLS. Apply and verify it with the script below before treating it as enabled in a local database.
+- **Phase 1.5:** Organization/project resource quotas, reservation-backed usage accounting, atomic multi-resource reservations, idempotency, expiry handling, and quota administration/read APIs. Apply migration `00011` with `./scripts/apply-phase-1.5.sh`.
 
 ## Local prerequisites
 
@@ -38,17 +39,11 @@ make vet
 go test -race ./...
 make test-integration
 make test-rls
+make test-quota-integration
 make migrate-status
 ```
 
-## API documentation
-
-When the API is running, open Swagger UI at `http://localhost:8080/swagger/`.
-The OpenAPI 3.0 document is available at `http://localhost:8080/openapi.yaml`.
-Use Swagger UI's **Authorize** button to provide an OIDC bearer token for
-protected endpoints.
-
-Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md). Release scope and remaining placeholders: [`RELEASE_READINESS_PHASE_1_4.md`](RELEASE_READINESS_PHASE_1_4.md).
+Quota model and API details: [`docs/quotas/phase-1.5.md`](docs/quotas/phase-1.5.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md). Release scope and remaining placeholders: [`RELEASE_READINESS_PHASE_1_4.md`](RELEASE_READINESS_PHASE_1_4.md).
 
 ## Security boundaries
 
@@ -61,4 +56,4 @@ Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/secur
 
 ## Status
 
-The repository contains the Phase 1.4.8 implementation and tests. Phase 1.4.8 is considered applied only after `./scripts/apply-phase-1.4.8.sh` completes successfully against the target database.
+The repository contains the Phase 1.4.8 tenant-security implementation and the Phase 1.5 quota/reservation foundation. Phase 1.5 is considered applied only after `./scripts/apply-phase-1.5.sh` completes successfully against the target database. Quota usage in this phase is reservation-backed accounting; live VM/storage/network metering and a production provisioning scheduler are subsequent phases.

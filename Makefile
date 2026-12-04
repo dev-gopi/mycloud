@@ -9,7 +9,7 @@ GOOSE_VERSION := v3.30.0
 MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
-        run-api run-outbox-worker test test-integration test-rls race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
+        run-api run-outbox-worker test test-integration test-rls test-quota-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
         redis-shell rabbitmq-logs build-api-image build-outbox-worker-image clean-dev
 
 help: ## Show available commands
@@ -74,8 +74,12 @@ test: ## Run unit tests
 test-integration: env ## Run PostgreSQL integration tests against DATABASE_URL
 	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...
 
-test-rls: env ## Run PostgreSQL project and tenant RLS isolation integration tests
+test-rls: env ## Run PostgreSQL project, tenant and quota RLS integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^(TestProjectRLSIsolationIntegration|TestTenantRLSPhase148Integration)$$'
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaReservationAndTenantIsolationIntegration$$'
+
+test-quota-integration: env ## Run PostgreSQL quota and reservation integration tests
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaReservationAndTenantIsolationIntegration$$'
 
 race: ## Run tests with the race detector
 	$(GO) test -race ./...

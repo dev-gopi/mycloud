@@ -110,3 +110,34 @@ func TestOrganizationMembersRouteReturnsUnavailableWhenIAMMissing(t *testing.T) 
 		t.Fatalf("status = %d, want %d; body=%s", res.Code, http.StatusServiceUnavailable, res.Body.String())
 	}
 }
+
+func TestProjectPermissionMiddlewareIncludesOrganizationScope(t *testing.T) {
+	organizationID := "292906f7-d3f4-4a29-88a2-702663486162"
+	projectID := "a5306326-8ea0-4463-be50-df663301e025"
+	user := identity.User{ID: testUserID, Status: "active"}
+	authorizer := &fakeIAMAuthorizer{decision: iam.Decision{Allowed: true}}
+	handler := requireProjectPermission(testAuthorizationLogger(), authorizer, "quotas.read")(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}),
+	)
+	req := httptest.NewRequest(http.MethodGet, "/organizations/"+organizationID+"/projects/"+projectID, nil)
+	routeCtx := chi.NewRouteContext()
+	routeCtx.URLParams.Add("organizationID", organizationID)
+	routeCtx.URLParams.Add("projectID", projectID)
+	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx)
+	req = req.WithContext(identity.WithAuthenticatedUser(ctx, user))
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+
+	if res.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body=%s; want %d", res.Code, res.Body.String(), http.StatusNoContent)
+	}
+	if len(authorizer.requests) != 1 {
+		t.Fatalf("authorization requests = %+v, want exactly one request", authorizer.requests)
+	}
+	got := authorizer.requests[0]
+	if got.Scope.OrganizationID != organizationID || got.Scope.ProjectID != projectID || got.Action != "quotas.read" {
+		t.Fatalf("authorization scope = %+v, want organization=%s project=%s action=quotas.read", got.Scope, organizationID, projectID)
+	}
+}
