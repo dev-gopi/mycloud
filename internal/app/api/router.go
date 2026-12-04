@@ -13,6 +13,7 @@ import (
 	apiopenapi "github.com/dev-gopi/mycloud/api/openapi"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/inventory"
 	"github.com/dev-gopi/mycloud/internal/modules/metering"
 	"github.com/dev-gopi/mycloud/internal/modules/quotas"
 	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
@@ -47,7 +48,7 @@ func NewRouter(
 		quotaService = quotaServices[0]
 	}
 	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, nil)
+		membershipService, authorizer, quotaService, nil, nil)
 }
 
 // NewRouterWithMetering wires the Phase 1.7 metering application while keeping
@@ -66,7 +67,19 @@ func NewRouterWithMetering(
 	meteringService metering.Application,
 ) http.Handler {
 	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, meteringService)
+		membershipService, authorizer, quotaService, meteringService, nil)
+}
+
+// NewRouterWithInventory wires the Phase 1.8 inventory application.
+func NewRouterWithInventory(
+	logger *slog.Logger, db readinessChecker, version string, verifier authn.TokenVerifier,
+	users identity.UserSynchronizer, tenancyService tenancy.Service,
+	invitationService tenancy.InvitationApplication, membershipService tenancy.MembershipApplication,
+	authorizer iam.Authorizer, quotaService quotas.Application,
+	meteringService metering.Application, inventoryService inventory.Application,
+) http.Handler {
+	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
+		membershipService, authorizer, quotaService, meteringService, inventoryService)
 }
 
 func newRouter(
@@ -81,6 +94,7 @@ func newRouter(
 	authorizer iam.Authorizer,
 	quotaService quotas.Application,
 	meteringService metering.Application,
+	inventoryService inventory.Application,
 ) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -177,6 +191,15 @@ func newRouter(
 				api.With(requireProjectPermission(logger, authorizer, "usage.ingest")).Post("/organizations/{organizationID}/projects/{projectID}/usage-events", handlers.ingest)
 				api.With(requireProjectPermission(logger, authorizer, "usage.read")).Get("/organizations/{organizationID}/projects/{projectID}/metering/hourly", handlers.hourly)
 				api.With(requireProjectPermission(logger, authorizer, "usage.read")).Get("/organizations/{organizationID}/projects/{projectID}/usage/reconciliation", handlers.reconcileProject)
+			}
+			if inventoryService != nil {
+				handlers := inventoryHandlers{service: inventoryService}
+				base := "/organizations/{organizationID}/projects/{projectID}/resources"
+				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.create")).Post(base, handlers.create)
+				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base, handlers.list)
+				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base+"/{resourceID}", handlers.get)
+				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.manage")).Post(base+"/{resourceID}/transitions", handlers.transition)
+				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base+"/{resourceID}/events", handlers.events)
 			}
 		})
 	}

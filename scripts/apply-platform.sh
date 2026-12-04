@@ -60,11 +60,12 @@ go test -race ./...
 printf '\n[7/9] Database integration tests...\n'
 make test-integration
 
-printf '\n[8/9] RLS, quota concurrency, worker privilege and expiry tests...\n'
+printf '\n[8/9] RLS, quota concurrency, metering, inventory and worker tests...\n'
 make test-rls
 make test-quota-expiry-worker
 
-printf '\n[9/9] Building the quota expiry worker image and checking migration status...\n'
+printf '\n[9/9] Building API/worker images and checking migration status...\n'
+make build-api-image
 make build-quota-expiry-worker-image
 make migrate-status
 

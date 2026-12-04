@@ -150,7 +150,7 @@ GRANT CONNECT ON DATABASE mycloud
 
 -- Schemas available to the API.
 GRANT USAGE ON SCHEMA
-    audit, iam, identity, platform, tenancy, app_private
+    audit, iam, identity, platform, tenancy, app_private, inventory
 TO mycloud_app;
 
 -- Schemas available to the outbox worker.
@@ -162,7 +162,7 @@ TO mycloud_worker;
 GRANT USAGE, CREATE ON SCHEMA public TO mycloud_owner;
 
 REVOKE CREATE ON SCHEMA
-    audit, iam, identity, platform, tenancy, app_private, quotas, metering
+    audit, iam, identity, platform, tenancy, app_private, quotas, metering, inventory
 FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_rls;
 
 REVOKE CREATE ON SCHEMA public
@@ -426,6 +426,57 @@ BEGIN
         IF has_schema_privilege('mycloud_worker', 'metering', 'USAGE')
            OR has_schema_privilege('mycloud_quota_worker', 'metering', 'USAGE') THEN
             RAISE EXCEPTION 'background workers must not have direct metering schema access';
+        END IF;
+    END IF;
+
+    -- Phase 1.8 inventory transition and RLS predicates must remain fixed-path
+    -- SECURITY DEFINER functions owned by the non-login object owner.
+    IF to_regprocedure('inventory.transition_resource(uuid,uuid,uuid,uuid,text,text,text)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='inventory' AND p.proname='transition_resource'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'inventory.transition_resource must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regprocedure('inventory.record_lifecycle_event()') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='inventory' AND p.proname='record_lifecycle_event'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'inventory.record_lifecycle_event must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regprocedure('app_private.can_create_inventory_resource(uuid,uuid)') IS NOT NULL
+       AND (NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='app_private' AND p.proname='can_create_inventory_resource'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) OR NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='app_private' AND p.proname='can_read_inventory_resource'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       )) THEN
+        RAISE EXCEPTION 'inventory RLS predicates must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regclass('inventory.resources') IS NOT NULL THEN
+        IF has_schema_privilege('mycloud_worker','inventory','USAGE')
+           OR has_schema_privilege('mycloud_quota_worker','inventory','USAGE') THEN
+            RAISE EXCEPTION 'background workers must not have direct inventory schema access';
+        END IF;
+        IF has_table_privilege('mycloud_app','inventory.resource_type_catalog','INSERT')
+           OR has_table_privilege('mycloud_app','inventory.resource_type_catalog','UPDATE')
+           OR has_table_privilege('mycloud_app','inventory.resource_type_catalog','DELETE')
+           OR has_table_privilege('mycloud_app','inventory.resources','UPDATE')
+           OR has_table_privilege('mycloud_app','inventory.resources','DELETE')
+           OR has_table_privilege('mycloud_app','inventory.lifecycle_events','INSERT')
+           OR has_table_privilege('mycloud_app','inventory.lifecycle_events','UPDATE')
+           OR has_table_privilege('mycloud_app','inventory.lifecycle_events','DELETE') THEN
+            RAISE EXCEPTION 'mycloud_app must not directly mutate inventory lifecycle state or history';
         END IF;
     END IF;
 

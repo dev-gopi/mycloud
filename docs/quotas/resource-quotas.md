@@ -62,3 +62,8 @@ Run `make test`, `make vet`, `go test -race ./...`, `make test-integration`, `ma
 Reservation group/item details are usage data, not quota metadata. Project `quotas.read` permission alone does not expose reservation records; callers need project `usage.read`, be the active reservation creator, or hold organization `quotas.manage`.
 
 Quota metadata is deliberately column-scoped: the API cannot delete quota rows or rewrite the scope/resource/creator identity of an existing limit. Inserts and updates must attribute the current authenticated user.
+
+
+## Inventory integration (Phase 1.8)
+
+Resource registration reserves quota before creating a project inventory record. Moving a resource to `active` commits the reservation into allocated usage. A failed provisioning attempt releases the reservation; reaching `deleted` releases either reserved or committed usage. A failed update does not release the allocation of an already-active resource. The inventory module retries idempotent reservation transitions after recoverable failures; quota admission remains owned by this module.

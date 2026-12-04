@@ -55,6 +55,8 @@ jobs:
         run: ./scripts/bootstrap-env.sh
       - name: Apply platform and run PostgreSQL integration/RLS/worker tests
         run: ./scripts/apply-platform.sh
+      - name: Verify resource-inventory rollback
+        run: printf 'ROLLBACK-INVENTORY\n' | ./scripts/rollback-inventory.sh
       - name: Verify usage-metering rollback
         run: printf 'ROLLBACK-USAGE-METERING\n' | ./scripts/rollback-usage-metering.sh
       - name: Verify reservation-expiry rollback

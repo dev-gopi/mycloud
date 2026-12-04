@@ -96,3 +96,8 @@ Do not run `make migrate-down` directly after `scripts/transfer-db-ownership.sh`
 ## Threat-model limitation
 
 Transaction-local custom settings are trusted application context. They prevent accidental unscoped queries and cross-tenant row access through normal repository code. They do not protect against arbitrary SQL execution under the application database role: a successful SQL injection could attempt to alter custom settings. Continue using parameterized SQL, never expose database credentials to customers, and retain IAM/service authorization. This is a database isolation boundary, not a replacement for application authorization.
+
+
+## Resource inventory (Phase 1.8)
+
+The `inventory.resources` and `inventory.lifecycle_events` tables use forced row-level security. The API can insert only `pending` resource records after the `inventory.resources.create` project permission check. Reads require `inventory.resources.read` or `inventory.resources.manage`. The API has no direct UPDATE/DELETE privilege on resource rows and no write privilege on lifecycle events. State changes go through the fixed-search-path `inventory.transition_resource` SECURITY DEFINER function, which locks the row and checks `inventory.resources.manage`. Lifecycle events are written by a SECURITY DEFINER trigger owned by `mycloud_owner`.

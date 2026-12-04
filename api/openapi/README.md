@@ -34,3 +34,5 @@ Resource units are defined by the database `quotas.resource_catalog`. Missing or
 | GET | `/api/v1/organizations/{organizationID}/projects/{projectID}/usage/reconciliation` | Project `usage.read` |
 
 Usage quantities are decimal strings. Events are immutable and idempotent per organization/source/event identifier. Hourly counter buckets are UTC; reconciliation is diagnostic and does not modify the reservation-backed quota ledger. See [`docs/metering/usage-metering.md`](../../docs/metering/usage-metering.md) for interval semantics and the measurement contract.
+
+Phase 1.8 adds project-scoped resource inventory endpoints for registration, listing, state transitions, and lifecycle history. See `docs/inventory/resource-inventory-and-lifecycle.md`.

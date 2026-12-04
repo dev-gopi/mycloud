@@ -199,6 +199,50 @@ paths:
       responses:
         '200': { description: Project quota reconciliation, content: { application/json: { schema: { $ref: '#/components/schemas/ReconciliationPage' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/resources:
+    post:
+      tags: [Inventory]
+      summary: Register a resource and reserve its quota
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateInventoryResourceInput' } } } }
+      responses:
+        '201': { description: Resource registered in pending state, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryResource' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Quota or idempotency conflict }
+    get:
+      tags: [Inventory]
+      summary: List project resources
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' } ]
+      responses:
+        '200': { description: Project resource inventory }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/resources/{resourceID}:
+    get:
+      tags: [Inventory]
+      summary: Get a resource
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' }, { name: resourceID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Resource record, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryResource' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/projects/{projectID}/resources/{resourceID}/transitions:
+    post:
+      tags: [Inventory]
+      summary: Apply a validated resource lifecycle transition
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' }, { name: resourceID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResourceTransitionInput' } } } }
+      responses:
+        '200': { description: Updated resource state, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryResource' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Invalid lifecycle transition }
+  /organizations/{organizationID}/projects/{projectID}/resources/{resourceID}/events:
+    get:
+      tags: [Inventory]
+      summary: List immutable resource lifecycle events
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' }, { name: resourceID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Resource lifecycle history }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -217,6 +261,43 @@ components:
   schemas:
     Status: { type: object, required: [status, timestamp], properties: { status: { type: string }, service: { type: string }, version: { type: string }, timestamp: { type: string, format: date-time } } }
     Error: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } } }
+    CreateInventoryResourceInput:
+      type: object
+      required: [resource_type, resource_key, name, provider, region, quantity, idempotency_key]
+      properties:
+        resource_type: { type: string, enum: [compute.instance, compute.vcpu, compute.memory, storage.volume, network.public_ip], example: compute.instance }
+        resource_key: { type: string, example: compute.instances, description: Must match a configured quota resource }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        provider: { type: string, example: libvirt }
+        region: { type: string, example: ap-south-1 }
+        quantity: { type: integer, minimum: 1 }
+        idempotency_key: { type: string, minLength: 8, maxLength: 128 }
+        metadata: { type: object, maxProperties: 64 }
+    ResourceTransitionInput:
+      type: object
+      required: [to_status]
+      properties:
+        to_status: { type: string, enum: [provisioning, active, updating, deleting, deleted, failed] }
+        external_resource_id: { type: string, maxLength: 256 }
+        failure_reason: { type: string, maxLength: 512 }
+    InventoryResource:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        resource_type: { type: string }
+        resource_key: { type: string }
+        name: { type: string }
+        provider: { type: string }
+        region: { type: string }
+        quantity: { type: integer }
+        status: { type: string, enum: [pending, provisioning, active, updating, deleting, deleted, failed] }
+        external_resource_id: { type: string }
+        reservation_id: { type: string, format: uuid }
+        metadata: { type: object }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     ResourceInput: { type: object, required: [name, slug], properties: { name: { type: string }, slug: { type: string } } }
     AcceptInvitationInput: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
     CreateInvitationInput: { type: object, required: [email, role_key], properties: { email: { type: string, format: email }, role_key: { type: string } } }

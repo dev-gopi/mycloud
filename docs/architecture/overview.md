@@ -7,7 +7,7 @@ The initial product is a single-region, single-availability-zone IaaS control pl
 ## Planes
 
 - **Control plane:** customer APIs, identity/authorization, resource catalog, quotas, operation records, placement and reconciliation.
-- **Management plane:** host inventory, host health, host-agent identity, hardware telemetry and maintenance. Phase 1.7 introduces the metering event contract and read projections; host-agent credential enrollment remains future work.
+- **Management plane:** host inventory, host health, host-agent identity, hardware telemetry and maintenance. Phase 1.7 introduces the metering event contract and read projections; Phase 1.8 adds the project-scoped resource inventory and lifecycle journal. Host-agent credential enrollment and provider-specific provisioning remain future work.
 - **Data plane:** customer VM execution, virtual networking and virtual block I/O.
 
 Measured usage is stored independently from the reservation-backed quota admission ledger; reconciliation reports drift and does not silently change allocated quota counters.

@@ -9,7 +9,7 @@ GOOSE_VERSION := v3.30.0
 MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
-        run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
+        run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
         redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker clean-dev
 
 help: ## Show available commands
@@ -84,6 +84,7 @@ test-rls: env ## Run PostgreSQL project, tenant and quota RLS integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^(TestProjectRLSIsolationIntegration|TestTenantRLSIntegration)$$'
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaReservationAndTenantIsolationIntegration$$'
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/metering -run '^TestUsageMeteringIngestionAggregationAndReconciliationIntegration$$'
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/inventory -run '^TestInventoryLifecycleRLSAndAuditIntegration$$'
 
 test-quota-expiry-worker: env ## Run the quota expiry worker privilege/integration test
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_QUOTA_WORKER_DATABASE_URL="$$QUOTA_WORKER_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaExpiryWorkerIntegration$$'
@@ -93,6 +94,9 @@ test-quota-integration: env ## Run PostgreSQL quota and reservation integration 
 
 test-metering-integration: env ## Run PostgreSQL usage metering integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/metering -run '^TestUsageMeteringIngestionAggregationAndReconciliationIntegration$$'
+
+test-inventory-integration: env ## Run PostgreSQL inventory lifecycle, audit and RLS integration tests
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/inventory -run '^TestInventoryLifecycleRLSAndAuditIntegration$$'
 
 race: ## Run tests with the race detector
 	$(GO) test -race ./...

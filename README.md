@@ -1,12 +1,13 @@
 # MyCloud — Cloud Control Plane Foundation
 
-MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The current implementation includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, tenant-wide PostgreSQL row-level security, resource quotas, reservation expiry, and tenant-scoped resource usage metering.
+MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The current implementation includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, tenant-wide PostgreSQL row-level security, resource quotas, reservation expiry, and tenant-scoped resource usage metering, and project-scoped resource inventory with lifecycle history.
 
 ## Current implementation status
 
 - OIDC identity synchronization, organizations, projects, invitations, membership management, and audit events.
 - Scope-aware IAM RBAC, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
 - Organization/project resource quotas, reservation-backed admission accounting, idempotency, and bounded expiry through a dedicated worker role.
+- Project-scoped resource inventory with idempotent registration, quota-backed lifecycle transitions, and append-only audit history.
 - Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, and project quota reconciliation.
 
 ## Local prerequisites
@@ -37,10 +38,11 @@ make test-integration
 make test-rls
 make test-quota-integration
 make test-metering-integration
+make test-inventory-integration
 make migrate-status
 ```
 
-Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/resource-quotas.md). Usage ingestion, aggregation and reconciliation: [`docs/metering/usage-metering.md`](docs/metering/usage-metering.md). Reservation expiry: [`docs/quotas/reservation-expiry.md`](docs/quotas/reservation-expiry.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md).
+Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/resource-quotas.md). Usage ingestion, aggregation and reconciliation: [`docs/metering/usage-metering.md`](docs/metering/usage-metering.md). Reservation expiry: [`docs/quotas/reservation-expiry.md`](docs/quotas/reservation-expiry.md). Resource inventory and lifecycle: [`docs/inventory/resource-inventory-and-lifecycle.md`](docs/inventory/resource-inventory-and-lifecycle.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md).
 
 ## Security boundaries
 
@@ -53,4 +55,4 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 
 ## Status
 
-The repository contains tenant security, quota/reservation accounting, reservation expiry, and tenant-scoped resource usage metering. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; host-agent authenticated metering, production billing/pricing, and a production provisioning scheduler are not yet included. Metering events are immutable measurements; reconciliation reports drift but does not rewrite quota allocation counters.
+The repository contains tenant security, quota/reservation accounting, reservation expiry, and tenant-scoped resource usage metering, and project-scoped resource inventory with lifecycle history. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; host-agent authenticated metering, production billing/pricing, and a production provisioning scheduler/provider adapter are not yet included. Inventory registration records desired resources but does not create provider resources yet. Metering events are immutable measurements; reconciliation reports drift but does not rewrite quota allocation counters.
