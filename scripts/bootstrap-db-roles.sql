@@ -96,6 +96,11 @@ REVOKE mycloud_rls FROM mycloud_owner;
 GRANT CONNECT ON DATABASE mycloud
     TO mycloud_app, mycloud_worker, mycloud_migrator;
 
+-- Goose creates its version table before it can apply the first migration.
+-- The migration URL switches to this non-login role, so grant its schema
+-- access during bootstrap rather than only after migrations have completed.
+GRANT USAGE, CREATE ON SCHEMA public TO mycloud_owner;
+
 
 -- 7. Verify role definitions.
 SELECT
