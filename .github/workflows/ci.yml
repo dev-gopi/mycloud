@@ -53,12 +53,12 @@ jobs:
           cache-dependency-path: go.sum
       - name: Generate disposable local environment
         run: ./scripts/bootstrap-env.sh
-      - name: Apply Phase 1.6 and run PostgreSQL integration/RLS/worker tests
-        run: ./scripts/apply-phase-1.6.sh
-      - name: Verify Phase 1.6-only rollback
-        run: printf 'ROLLBACK-1.6\n' | ./scripts/rollback-phase-1.6.sh
-      - name: Reapply Phase 1.6 and verify database tests again
-        run: ./scripts/apply-phase-1.6.sh
+      - name: Apply platform and run PostgreSQL integration/RLS/worker tests
+        run: ./scripts/apply-platform.sh
+      - name: Verify reservation-expiry rollback
+        run: printf 'ROLLBACK-RESERVATION-EXPIRY\n' | ./scripts/rollback-reservation-expiry.sh
+      - name: Reapply platform and verify database tests again
+        run: ./scripts/apply-platform.sh
       - name: Collect dependency logs on failure
         if: failure()
         run: |

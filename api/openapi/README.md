@@ -1,9 +1,9 @@
 # OpenAPI
 
-The public REST API contract will be added here before the first customer-facing resource endpoints are implemented. Keep the contract versioned alongside the server implementation.
+[`openapi.yaml`](openapi.yaml) is the versioned public REST API contract. It is embedded in the API binary and served at `/openapi.yaml`.
 
 
-## Phase 1.5 quota and usage endpoints
+## Resource quotas quota and usage endpoints
 
 The quota API is IAM-gated and returns reservation-backed counters. Reservation lifecycle commands remain an internal Go interface until resource provisioning APIs are implemented.
 

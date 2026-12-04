@@ -14,7 +14,7 @@ source ./.env
 set +a
 
 # Keep the quota expiry process separate from the invitation outbox process.
-# Existing Phase 1.5 installations get a fresh password and a matching URL.
+# Existing Resource quotas installations get a fresh password and a matching URL.
 if [[ -n "${MYCLOUD_QUOTA_WORKER_DB_PASSWORD:-}" && -n "${QUOTA_WORKER_DATABASE_URL:-}" ]]; then
     exit 0
 fi

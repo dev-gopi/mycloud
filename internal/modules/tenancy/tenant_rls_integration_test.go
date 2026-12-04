@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// TestTenantRLSPhase148Integration verifies organization, membership,
+// TestTenantRLSIntegration verifies organization, membership,
 // invitation, IAM binding and audit isolation using the real API/owner roles.
-func TestTenantRLSPhase148Integration(t *testing.T) {
+func TestTenantRLSIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	apiPool, cleanupPool := openTenancyIntegrationPools(t, ctx)
@@ -45,7 +45,7 @@ func TestTenantRLSPhase148Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 	suffix := hex.EncodeToString(suffixBytes)
-	issuer := "https://phase-148-rls-test.invalid"
+	issuer := "https://tenant-rls-test.invalid"
 
 	fixtureTx, err := cleanupPool.Begin(ctx)
 	if err != nil {
@@ -55,9 +55,9 @@ func TestTenantRLSPhase148Integration(t *testing.T) {
 
 	var ownerA, ownerB, adminA, memberA, invitee, wrongInvitee, unverifiedInvitee string
 	var orgA, orgB string
-	inviteeEmail := "phase148-invitee-" + suffix + "@example.test"
-	adminEmail := "phase148-admin-" + suffix + "@example.test"
-	memberEmail := "phase148-member-" + suffix + "@example.test"
+	inviteeEmail := "tenantrls-invitee-" + suffix + "@example.test"
+	adminEmail := "tenantrls-admin-" + suffix + "@example.test"
+	memberEmail := "tenantrls-member-" + suffix + "@example.test"
 
 	insertUser := func(subject, email, name string, verified bool) string {
 		t.Helper()
@@ -72,24 +72,24 @@ RETURNING id::text
 		}
 		return id
 	}
-	ownerA = insertUser("owner-a-"+suffix, "phase148-owner-a-"+suffix+"@example.test", "Phase 1.4.8 Owner A", true)
-	ownerB = insertUser("owner-b-"+suffix, "phase148-owner-b-"+suffix+"@example.test", "Phase 1.4.8 Owner B", true)
-	adminA = insertUser("admin-a-"+suffix, adminEmail, "Phase 1.4.8 Admin A", true)
-	memberA = insertUser("member-a-"+suffix, memberEmail, "Phase 1.4.8 Member A", true)
-	invitee = insertUser("invitee-"+suffix, inviteeEmail, "Phase 1.4.8 Invitee", true)
+	ownerA = insertUser("owner-a-"+suffix, "tenantrls-owner-a-"+suffix+"@example.test", "Tenant RLS Owner A", true)
+	ownerB = insertUser("owner-b-"+suffix, "tenantrls-owner-b-"+suffix+"@example.test", "Tenant RLS Owner B", true)
+	adminA = insertUser("admin-a-"+suffix, adminEmail, "Tenant RLS Admin A", true)
+	memberA = insertUser("member-a-"+suffix, memberEmail, "Tenant RLS Member A", true)
+	invitee = insertUser("invitee-"+suffix, inviteeEmail, "Tenant RLS Invitee", true)
 	wrongInvitee = insertUser("wrong-invitee-"+suffix, "wrong-"+suffix+"@example.test", "Wrong Email Identity", true)
 	unverifiedInvitee = insertUser("unverified-invitee-"+suffix, inviteeEmail, "Unverified Duplicate Identity", false)
 
 	if err := fixtureTx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
 VALUES ($1, $2, $3::uuid) RETURNING id::text
-`, "Phase 1.4.8 Tenant A "+suffix, "phase148-a-"+suffix, ownerA).Scan(&orgA); err != nil {
+`, "Tenant RLS Tenant A "+suffix, "tenantrls-a-"+suffix, ownerA).Scan(&orgA); err != nil {
 		t.Fatalf("create tenant A: %v", err)
 	}
 	if err := fixtureTx.QueryRow(ctx, `
 INSERT INTO tenancy.organizations (name, slug, created_by_user_id)
 VALUES ($1, $2, $3::uuid) RETURNING id::text
-`, "Phase 1.4.8 Tenant B "+suffix, "phase148-b-"+suffix, ownerB).Scan(&orgB); err != nil {
+`, "Tenant RLS Tenant B "+suffix, "tenantrls-b-"+suffix, ownerB).Scan(&orgB); err != nil {
 		t.Fatalf("create tenant B: %v", err)
 	}
 	if _, err := fixtureTx.Exec(ctx, `
@@ -138,18 +138,18 @@ WHERE r.scope_type = 'organization' AND r.role_key = $3
 			{`DELETE FROM identity.users WHERE id = $1::uuid OR id = $2::uuid OR id = $3::uuid OR id = $4::uuid OR id = $5::uuid OR id = $6::uuid OR id = $7::uuid`, []any{ownerA, ownerB, adminA, memberA, invitee, wrongInvitee, unverifiedInvitee}},
 		} {
 			if _, err := cleanupPool.Exec(cleanupCtx, item.query, item.args...); err != nil {
-				t.Errorf("cleanup Phase 1.4.8 fixture: %v", err)
+				t.Errorf("cleanup Tenant RLS fixture: %v", err)
 				return
 			}
 		}
 	})
 
 	repo := NewRepository(apiPool)
-	projectA, err := repo.CreateProject(ctx, ownerA, orgA, "Phase 1.4.8 Project A", "phase148-project-a-"+suffix)
+	projectA, err := repo.CreateProject(ctx, ownerA, orgA, "Tenant RLS Project A", "tenantrls-project-a-"+suffix)
 	if err != nil {
 		t.Fatalf("create tenant A project through RLS: %v", err)
 	}
-	projectB, err := repo.CreateProject(ctx, ownerB, orgB, "Phase 1.4.8 Project B", "phase148-project-b-"+suffix)
+	projectB, err := repo.CreateProject(ctx, ownerB, orgB, "Tenant RLS Project B", "tenantrls-project-b-"+suffix)
 	if err != nil {
 		t.Fatalf("create tenant B project through RLS: %v", err)
 	}
@@ -266,7 +266,7 @@ SELECT app_private.is_current_invitation($1::uuid, $2::uuid, $3, $4)
 	// the manager can read the event in the same scoped transaction.
 	if _, err := tenantTx.Exec(ctx, `
 INSERT INTO audit.events (organization_id, actor_user_id, target_user_id, action, metadata)
-VALUES ($1::uuid, $2::uuid, $3::uuid, 'organization.member.role_changed', '{"source":"phase-1.4.8-rls-test"}'::jsonb)
+VALUES ($1::uuid, $2::uuid, $3::uuid, 'organization.member.role_changed', '{"source":"tenant-rls-test"}'::jsonb)
 `, orgA, ownerA, invitee); err != nil {
 		t.Fatalf("insert tenant A audit event: %v", err)
 	}

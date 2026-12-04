@@ -3,7 +3,7 @@
 
 Uses only the Python standard library. Never prints the authorization code or tokens.
 Run after the invitation API and encryption key are configured. Use --leave-pending
-for Phase 1.4.3 email-delivery testing; the default flow still tests create/list/resend/revoke.
+for Invitation delivery email-delivery testing; the default flow still tests create/list/resend/revoke.
 """
 
 from __future__ import annotations
@@ -307,7 +307,7 @@ def main() -> int:
         return 1
 
     print("Invitation smoke test passed: create, list, resend and revoke are working.")
-    print("Two encrypted outbox events should exist for this invitation; no email is sent in this phase.")
+    print("Two encrypted outbox events should exist for this invitation; no email is sent in this implementation.")
     print("The smoke test intentionally leaves its organization and invitation history in the development database.")
     return 0
 

@@ -60,10 +60,10 @@ run-api: env ## Run the Go API locally
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/api
 
 run-quota-expiry-worker: env ## Run the quota reservation expiry worker
-	@set -a; source ./.env; set +a; $(GO) run ./cmd/quota-expiry-worker
+	@set -a; source ./.env; set +a; $(GO) run ./cmd/worker/quota-expiry
 
 run-outbox-worker: env ## Run the invitation email outbox worker
-	@set -a; source ./.env; set +a; $(GO) run ./cmd/outbox-worker
+	@set -a; source ./.env; set +a; $(GO) run ./cmd/worker/outbox
 
 build-api-image: ## Build the unprivileged MyCloud API runtime image
 	docker build --target api-runtime -t mycloud-api:local .
@@ -81,7 +81,7 @@ test-integration: env ## Run PostgreSQL integration tests against DATABASE_URL
 	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$QUOTA_WORKER_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_QUOTA_WORKER_DATABASE_URL="$$QUOTA_WORKER_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...
 
 test-rls: env ## Run PostgreSQL project, tenant and quota RLS integration tests
-	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^(TestProjectRLSIsolationIntegration|TestTenantRLSPhase148Integration)$$'
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^(TestProjectRLSIsolationIntegration|TestTenantRLSIntegration)$$'
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaReservationAndTenantIsolationIntegration$$'
 
 test-quota-expiry-worker: env ## Run the quota expiry worker privilege/integration test

@@ -21,20 +21,20 @@ current_version="$(docker compose exec -T postgres \
     -c "SELECT COALESCE(MAX(version_id) FILTER (WHERE is_applied), 0) FROM public.goose_db_version")"
 current_version="$(printf '%s' "$current_version" | tr -d '[:space:]')"
 if [[ "$current_version" != "11" ]]; then
-    echo "Refusing Phase 1.5 rollback: expected latest applied migration 11, found '${current_version:-unknown}'." >&2
+    echo "Refusing resource-quota rollback: expected latest applied migration 11, found '${current_version:-unknown}'." >&2
     echo "Back up the database and inspect later migrations before proceeding." >&2
     exit 1
 fi
 
 cat <<'NOTICE'
-DANGER: this removes Phase 1.5 quota limits, usage counters, reservations,
+DANGER: this removes resource-quota limits, usage counters, reservations,
 resource catalogue entries and quota IAM permissions by rolling back migration
 00011 only. Migrations 00001-00010, including tenant-wide RLS, remain applied.
 Stop API/workers and take a PostgreSQL backup before continuing.
 NOTICE
 
-read -r -p "Type ROLLBACK-1.5 to continue: " answer
-if [[ "$answer" != "ROLLBACK-1.5" ]]; then
+read -r -p "Type ROLLBACK-RESOURCE-QUOTAS to continue: " answer
+if [[ "$answer" != "ROLLBACK-RESOURCE-QUOTAS" ]]; then
     echo "Rollback cancelled."
     exit 1
 fi
@@ -50,4 +50,4 @@ if [[ "$remaining_version" != "10" ]]; then
     exit 1
 fi
 
-echo "Phase 1.5 migration 00011 rolled back. Migrations 00001-00010 remain applied."
+echo "Resource-quota migration 00011 rolled back. Migrations 00001-00010 remain applied."

@@ -9,3 +9,22 @@
 **/__pycache__
 **/*.pyc
 **/*.pyo
+
+# Not required to compile the runtime binaries. Excluding these also keeps
+# local operational material and test data out of Docker build context.
+.github/
+.agents/
+.aws/
+.codex/
+configs/
+deploy/
+docs/
+migrations/
+scripts/
+tests/
+web/
+compose.yaml
+Makefile
+*.md
+*.txt
+VERSION

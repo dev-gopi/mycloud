@@ -14,7 +14,7 @@ import (
 )
 
 // ListOrganizationMembers returns a stable UUID-keyset page. Only active
-// organization owners/admins can list member details in this phase.
+// organization owners/admins can list member details in this implementation.
 func (r *Repository) ListOrganizationMembers(ctx context.Context, actorUserID, organizationID string, pageSize int, pageToken string) (Page[OrganizationMember], error) {
 	if r == nil || r.db == nil {
 		return Page[OrganizationMember]{}, errors.New("tenancy repository is not configured")

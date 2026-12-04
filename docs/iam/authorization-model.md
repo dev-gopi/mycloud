@@ -1,4 +1,4 @@
-# MyCloud IAM authorization model — Phase 1.4.5
+# MyCloud IAM authorization model — IAM authorization
 
 ## Policy decision tuple
 
@@ -67,4 +67,4 @@ The API middleware is an early authorization gate. Existing repository methods c
 
 ## Explicitly out of scope
 
-This phase implements RBAC. It does not yet implement ABAC, custom customer-defined policies, policy simulation, permission caching, resource tags, deny policies, database RLS or organization-wide project inheritance. Those features need separate threat models and migrations.
+This implementation implements RBAC. It does not yet implement ABAC, custom customer-defined policies, policy simulation, permission caching, resource tags, deny policies, database RLS or organization-wide project inheritance. Those features need separate threat models and migrations.

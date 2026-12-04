@@ -1,8 +1,8 @@
-# MyCloud Phase 1.4.2 — Invitation service and REST API
+# MyCloud Invitation API — Invitation service and REST API
 
 ## Scope
 
-This phase exposes organization invitation management through authenticated APIs. It adds a service layer, PostgreSQL-backed rate limiting, AES-256-GCM protection for delivery tokens, and a transactional outbox. It does **not** send email; an outbox delivery worker and email provider adapter are a later phase.
+This implementation exposes organization invitation management through authenticated APIs. It adds a service layer, PostgreSQL-backed rate limiting, AES-256-GCM protection for delivery tokens, and a transactional outbox. It does **not** send email; an outbox delivery worker and email provider adapter are a later implementation.
 
 ## Endpoints
 
@@ -80,7 +80,7 @@ Event types:
 - `organization.invitation.created`
 - `organization.invitation.resent`
 
-The outbox table includes status, attempt count, availability, lease and error fields for a future worker. No publisher/email worker is included in this phase.
+The outbox table includes status, attempt count, availability, lease and error fields for a future worker. No publisher/email worker is included in this implementation.
 
 ## Rate limits
 

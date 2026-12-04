@@ -1,10 +1,10 @@
-# Phase 1.4.3 — Invitation acceptance and email delivery
+# Invitation delivery — Invitation acceptance and email delivery
 
 ## Scope
 
-This phase completes the initial organization invitation lifecycle:
+This implementation completes the initial organization invitation lifecycle:
 
-1. An authenticated owner/admin creates an invitation (Phase 1.4.2).
+1. An authenticated owner/admin creates an invitation (Invitation API).
 2. The API and invitation record plus encrypted delivery event commit atomically.
 3. The PostgreSQL outbox worker claims the delivery event and checks that the invitation is still pending, unexpired, and belongs to an active organization.
 4. The worker decrypts the one-time token in memory and sends an email through SMTP.
@@ -41,7 +41,7 @@ The worker is a separate process:
 make run-outbox-worker
 ```
 
-It polls PostgreSQL's `platform.outbox_events` table directly. RabbitMQ is not used by this worker in this phase; RabbitMQ remains available for later asynchronous platform workloads.
+It polls PostgreSQL's `platform.outbox_events` table directly. RabbitMQ is not used by this worker in this implementation; RabbitMQ remains available for later asynchronous platform workloads.
 
 The worker uses row claiming with `FOR UPDATE SKIP LOCKED`, a time-bounded lease, a unique worker ID, exponential retry delay, and dead-letter status after the configured maximum attempts. It checks the invitation's current token hash and active organization status before sending. Events for revoked, accepted, expired, resent/superseded, or suspended-organization invitations are marked `skipped`, and the encrypted secret is cleared.
 

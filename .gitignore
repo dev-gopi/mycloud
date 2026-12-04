@@ -23,7 +23,6 @@ web/dist/
 *.log
 /tmp/
 
-# Generated local executables and Python bytecode
-/outbox-worker
+# Generated Python bytecode
 __pycache__/
 *.py[cod]

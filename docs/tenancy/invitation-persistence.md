@@ -1,8 +1,8 @@
-# MyCloud Phase 1.4.1 — Invitation persistence and repository
+# MyCloud Invitation persistence — Invitation persistence and repository
 
 ## Scope
 
-This phase adds the database model and repository primitives for organization invitations. It does not add HTTP endpoints or email delivery yet.
+This implementation adds the database model and repository primitives for organization invitations. It does not add HTTP endpoints or email delivery yet.
 
 ## Data protection
 
@@ -81,6 +81,6 @@ MYCLOUD_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/modules/tenancy -ru
 
 Use a disposable development database. The integration test creates and removes its own fixture organization, user, role binding and invitations.
 
-## Next phase
+## Next implementation
 
-Phase 1.4.2 will add authenticated HTTP handlers and a service layer. The invitation service will generate the raw token, pass only its hash to the repository, and hand the raw token to an email-delivery/outbox boundary. Phase 1.4.3 will implement atomic acceptance after verifying that the authenticated Keycloak user's email is verified and matches the invitation email.
+Invitation API will add authenticated HTTP handlers and a service layer. The invitation service will generate the raw token, pass only its hash to the repository, and hand the raw token to an email-delivery/outbox boundary. Invitation delivery will implement atomic acceptance after verifying that the authenticated Keycloak user's email is verified and matches the invitation email.

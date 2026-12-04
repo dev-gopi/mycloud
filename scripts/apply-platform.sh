@@ -12,13 +12,6 @@ fi
 command -v docker >/dev/null 2>&1 || { echo "Docker is required" >&2; exit 1; }
 command -v make >/dev/null 2>&1 || { echo "make is required" >&2; exit 1; }
 command -v go >/dev/null 2>&1 || { echo "Go is required" >&2; exit 1; }
-command -v python3 >/dev/null 2>&1 || { echo "Python 3 is required" >&2; exit 1; }
-
-# Integrate and validate the Phase 1.6 source/configuration changes before
-# touching credentials, database roles, or migrations. The patcher is
-# idempotent, so this also safely completes a previous interrupted install.
-python3 ./scripts/apply-phase-1.6-overlay.py
-
 ./scripts/ensure-quota-worker-env.sh
 
 set -a
@@ -50,7 +43,7 @@ fi
 printf '\n[2/9] Bootstrapping least-privilege database roles...\n'
 ./scripts/bootstrap-db-roles.sh
 
-printf '\n[3/9] Applying outstanding migrations (Phase 1.6 is migration 00012)...\n'
+printf '\n[3/9] Applying outstanding database migrations...\n'
 make migrate-up
 
 printf '\n[4/9] Reapplying ownership and runtime grants...\n'
@@ -75,4 +68,4 @@ printf '\n[9/9] Building the quota expiry worker image and checking migration st
 make build-quota-expiry-worker-image
 make migrate-status
 
-printf '\nPhase 1.6 apply and verification completed successfully.\n'
+printf '\nPlatform apply and verification completed successfully.\n'

@@ -6,7 +6,12 @@ WORKDIR /src
 COPY go.mod ./
 COPY go.sum ./
 RUN go mod download
-COPY . .
+# Runtime binaries only depend on application source. Keeping the build
+# context explicit prevents release notes, local orchestration, test fixtures,
+# and operational scripts from being copied into an image build layer.
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+COPY api/openapi/ ./api/openapi/
 ARG VERSION=dev
 
 FROM go-base AS api-builder
@@ -17,7 +22,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 FROM go-base AS outbox-worker-builder
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
-    -o /out/mycloud-outbox-worker ./cmd/outbox-worker
+    -o /out/mycloud-outbox-worker ./cmd/worker/outbox
 
 FROM gcr.io/distroless/static-debian13:nonroot AS outbox-worker-runtime
 COPY --from=outbox-worker-builder /out/mycloud-outbox-worker /mycloud-outbox-worker
@@ -27,7 +32,7 @@ ENTRYPOINT ["/mycloud-outbox-worker"]
 FROM go-base AS quota-expiry-worker-builder
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
-    -o /out/mycloud-quota-expiry-worker ./cmd/quota-expiry-worker
+    -o /out/mycloud-quota-expiry-worker ./cmd/worker/quota-expiry
 
 FROM gcr.io/distroless/static-debian13:nonroot AS quota-expiry-worker-runtime
 COPY --from=quota-expiry-worker-builder /out/mycloud-quota-expiry-worker /mycloud-quota-expiry-worker

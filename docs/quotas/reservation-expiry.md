@@ -1,7 +1,7 @@
 # Quota reservation expiry worker
 
-Phase 1.6 adds a bounded background sweeper for reservations whose TTL has elapsed.
-It reuses the Phase 1.5 per-organization transition function, so expiry remains
+Reservation expiry adds a bounded background sweeper for reservations whose TTL has elapsed.
+It reuses the Resource quotas per-organization transition function, so expiry remains
 atomic with reserved-counter decrements and respects the existing quota ledger.
 
 ## Runtime
@@ -38,12 +38,12 @@ the queue without double-releasing reservations.
 
 ## Verification
 
-The Phase 1.6 apply script runs unit tests, race tests, vet, database integration
+The platform apply script runs unit tests, race tests, vet, database integration
 and RLS tests, the worker privilege/concurrency integration test, and builds the
 worker runtime image:
 
 ```bash
-./scripts/apply-phase-1.6.sh
+./scripts/apply-platform.sh
 ```
 
 To run only the worker-specific PostgreSQL integration test:
@@ -53,4 +53,4 @@ make test-quota-expiry-worker
 ```
 
 Rollback removes migration `00012` only. Stop all quota-expiry worker processes
-before rollback; Phase 1.5 migration `00011` and Docker volumes are retained.
+before rollback; Resource quotas migration `00011` and Docker volumes are retained.

@@ -1,8 +1,8 @@
-# Phase 1.5 — Resource quotas and usage foundation
+# Resource quotas and reservations
 
 ## Scope
 
-Phase 1.5 adds a tenant-scoped quota catalogue, organization and project limits, reservation-backed usage counters, and atomic multi-resource reservations. It does not provision VMs, volumes, networks or public IPs. Those services call the internal `quotas.ReservationManager` as their resource lifecycle is implemented.
+Resource quotas adds a tenant-scoped quota catalogue, organization and project limits, reservation-backed usage counters, and atomic multi-resource reservations. It does not provision VMs, volumes, networks or public IPs. Those services call the internal `quotas.ReservationManager` as their resource lifecycle is implemented.
 
 ## Resource catalogue
 
@@ -30,7 +30,7 @@ The catalogue is seeded by migration `00011`. It is read-only to the runtime API
 
 The same idempotency key is unique within an organization and can be replayed only for the same actor, project and normalized resource payload. Resource-specific project permissions are rechecked before an idempotent replay, so a permission revocation does not leave an old reservation retrievable. An otherwise-authorized different actor, a different project, or a different payload receives an idempotency conflict; a caller without the required resource permission receives `403` before the database reveals whether that key exists.
 
-Commit moves quantity from `reserved` to `allocated`; a reservation creator's resource-specific project permission is rechecked at commit time, while an organization quota manager may perform administrative recovery. Release reverses reserved or allocated usage exactly once. The reservation creator can read/transition their own reservation while still an active identity, organization member, and project member. A project `usage.read` grant can inspect reservation group/item details; `quotas.read` alone cannot. An organization quota manager can inspect, commit, or release reservations in that organization without project membership for administrative recovery. Expiry moves pending reservations to `expired` and decrements reserved counters. Expired reservations are swept in bounded batches both by the explicit expiry operation and lazily when a new reservation is attempted for that organization, including a replay of an expired idempotency key. A later scheduler/worker phase should call `ExpireReservations` periodically so quiet organizations do not retain stale display counters.
+Commit moves quantity from `reserved` to `allocated`; a reservation creator's resource-specific project permission is rechecked at commit time, while an organization quota manager may perform administrative recovery. Release reverses reserved or allocated usage exactly once. The reservation creator can read/transition their own reservation while still an active identity, organization member, and project member. A project `usage.read` grant can inspect reservation group/item details; `quotas.read` alone cannot. An organization quota manager can inspect, commit, or release reservations in that organization without project membership for administrative recovery. Expiry moves pending reservations to `expired` and decrements reserved counters. Expired reservations are swept in bounded batches both by the explicit expiry operation and lazily when a new reservation is attempted for that organization, including a replay of an expired idempotency key. A later scheduler/worker implementation should call `ExpireReservations` periodically so quiet organizations do not retain stale display counters.
 
 ## Security model
 

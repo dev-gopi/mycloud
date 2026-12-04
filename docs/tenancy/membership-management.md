@@ -1,8 +1,8 @@
-# Phase 1.4.4 — Organization membership management
+# Membership management — Organization membership management
 
 ## Scope
 
-This phase adds owner/admin management of organization members:
+This implementation adds owner/admin management of organization members:
 
 - List organization members with keyset pagination.
 - Change an active or suspended member's organization role.
@@ -56,7 +56,7 @@ Membership operations use the PostgreSQL rate limiter. Limits are per actor and 
 
 ## Database migration
 
-This phase adds migration `00006_create_membership_audit_events.sql`. Apply it before starting the updated API:
+This implementation adds migration `00006_create_membership_audit_events.sql`. Apply it before starting the updated API:
 
 ```bash
 make migrate-status
@@ -101,7 +101,7 @@ ORDER BY u.email;
 
 ## Out of scope
 
-- Project-level membership management (separate phase).
+- Project-level membership management (separate implementation).
 - Ownership transfer.
 - Organization deletion or suspension workflows.
 - Customer-facing self-service frontend.

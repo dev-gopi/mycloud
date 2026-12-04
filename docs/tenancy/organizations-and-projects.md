@@ -1,6 +1,6 @@
-# Phase 1.3 — Organization and project management
+# Organization and project management — Organization and project management
 
-This patch introduces the first authenticated tenant-management API. It assumes the Phase 1.1 migration `00002_create_identity_tenancy_iam.sql` has already been applied and that Phase 1.2 OIDC verification and identity synchronization are active.
+This patch introduces the first authenticated tenant-management API. It assumes the initial migration `00002_create_identity_tenancy_iam.sql` has already been applied and that OIDC identity synchronization OIDC verification and identity synchronization are active.
 
 ## Endpoints
 
@@ -60,7 +60,7 @@ The initial cursor is the last resource UUID from the previous page. Resource ID
 
 ## Scope limitations
 
-This phase does not yet include invitations, membership mutation, project role mutation, deletion APIs, quotas, resource tags, organization suspension workflows, PostgreSQL RLS policies, or audit-event persistence. Those must be added before opening the platform to untrusted customers. Application-level authorization in this phase is not a replacement for the planned database RLS defense-in-depth layer.
+This implementation does not yet include invitations, membership mutation, project role mutation, deletion APIs, quotas, resource tags, organization suspension workflows, PostgreSQL RLS policies, or audit-event persistence. Those must be added before opening the platform to untrusted customers. Application-level authorization in this implementation is not a replacement for the planned database RLS defense-in-depth layer.
 
 ## Verification
 

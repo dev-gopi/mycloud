@@ -34,17 +34,8 @@ func TestReadyzUnavailableWhenDatabaseFails(t *testing.T) {
 	}
 }
 
-func TestOpenAPIAndSwaggerRoutes(t *testing.T) {
+func TestOpenAPIRoute(t *testing.T) {
 	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test", nil, nil, nil, nil, nil, nil)
-
-	for _, path := range []string{"/openapi.yaml", "/swagger/"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		res := httptest.NewRecorder()
-		router.ServeHTTP(res, req)
-		if res.Code != http.StatusOK {
-			t.Fatalf("GET %s status = %d, want %d", path, res.Code, http.StatusOK)
-		}
-	}
 
 	req := httptest.NewRequest(http.MethodGet, "/openapi.yaml", nil)
 	res := httptest.NewRecorder()

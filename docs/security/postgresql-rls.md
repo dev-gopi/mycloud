@@ -1,4 +1,4 @@
-# PostgreSQL Row-Level Security (Phases 1.4.6 and 1.4.8)
+# PostgreSQL Row-Level Security
 
 ## Protected tables
 
@@ -45,7 +45,7 @@ Invitation lookup additionally places only the SHA-256 token digest in `mycloud.
 | Invitations | Organization manager or verified token-backed recipient | Manager administers; recipient may only accept or expire a pending invitation, with immutable metadata protected by a trigger |
 | IAM role bindings | Subject, IAM binding manager, or permitted project reader | Dedicated `iam.role_bindings.manage` permission, creator bootstrap, or exact invitation role acceptance |
 | Audit events | Tenant manager, actor, or target | Manager inserts only as the authenticated actor; no UPDATE/DELETE/TRUNCATE |
-| Projects | Existing project policy from Phase 1.4.6 | Existing project create/update/delete permissions |
+| Projects | Existing project policy from Project RLS | Existing project create/update/delete permissions |
 
 Organization membership management and IAM role-binding management are separate permissions. `organizations.members.manage` does not by itself permit role-binding changes; those require `iam.role_bindings.manage` at the matching organization or project scope.
 
@@ -61,11 +61,11 @@ Organization membership management and IAM role-binding management are separate 
 
 ## Apply and verify
 
-From the project root, after placing the Phase 1.4.8 patch ZIP over the existing checkout:
+From the project root:
 
 ```bash
-chmod +x scripts/apply-phase-1.4.8.sh
-./scripts/apply-phase-1.4.8.sh
+chmod +x scripts/apply-platform.sh
+./scripts/apply-platform.sh
 ```
 
 The script starts local dependencies, bootstraps database roles, applies migrations, transfers security-definer function ownership and least-privilege column grants, and runs unit, vet, race, integration and RLS checks.
@@ -88,7 +88,7 @@ The RLS integration tests verify:
 Migration `00009` is reversible, but the new SECURITY DEFINER helpers are transferred to `mycloud_rls` by the superuser ownership-transfer script. A rollback must first stop the API/worker and return those helper functions to `mycloud_owner`; use:
 
 ```bash
-./scripts/rollback-phase-1.4.8.sh
+./scripts/rollback-tenant-rls.sh
 ```
 
 Do not run `make migrate-down` directly after `scripts/transfer-db-ownership.sh`; the migration login is intentionally not allowed to assume the `BYPASSRLS` helper role.

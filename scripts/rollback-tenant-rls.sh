@@ -23,7 +23,7 @@ current_version="$(docker compose exec -T postgres \
 current_version="$(printf '%s' "$current_version" | tr -d '[:space:]')"
 if [[ "$current_version" != "10" ]]; then
     echo "Refusing rollback: expected latest applied Goose migration 10, found '${current_version:-unknown}'." >&2
-    echo "Roll back newer migrations deliberately before using this Phase 1.4.8 rollback." >&2
+    echo "Roll back newer migrations deliberately before using this tenant RLS rollback." >&2
     exit 1
 fi
 
@@ -31,20 +31,20 @@ cat <<'NOTICE'
 DANGER: this fully rolls back migrations 00010 and 00009.
 It removes tenant-wide RLS from organizations, organization memberships,
 project memberships, invitations, IAM role bindings and audit events.
-Phase 1.4.6 project RLS (migration 00008) remains enabled.
+Project RLS (migration 00008) remains enabled.
 Stop the API and outbox worker, and take a database backup before continuing.
 The RLS helper functions must be returned to mycloud_owner before Goose drops them.
 NOTICE
 
-read -r -p "Type ROLLBACK-1.4.8 to continue: " answer
-if [[ "$answer" != "ROLLBACK-1.4.8" ]]; then
+read -r -p "Type ROLLBACK-TENANT-RLS to continue: " answer
+if [[ "$answer" != "ROLLBACK-TENANT-RLS" ]]; then
     echo "Rollback cancelled."
     exit 1
 fi
 
 # The helpers are owned by NOLOGIN mycloud_rls. The migration session can SET
 # ROLE mycloud_owner, not mycloud_rls, so the PostgreSQL administrator returns
-# the Phase 1.4.8 helpers to the migration owner before running the Down SQL.
+# the tenant-RLS helpers to the migration owner before running the Down SQL.
 docker compose exec -T postgres \
     psql -X -v ON_ERROR_STOP=1 -U postgres -d mycloud <<'SQL'
 BEGIN;
@@ -84,4 +84,4 @@ if [[ "$remaining_version" != "8" ]]; then
     exit 1
 fi
 
-echo "Phase 1.4.8 migrations 00009 and 00010 rolled back. Phase 1.4.6 project RLS (00008) remains."
+echo "Tenant RLS migrations 00009 and 00010 rolled back. Project RLS (00008) remains."

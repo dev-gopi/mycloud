@@ -14,12 +14,12 @@ set +a
 : "${MIGRATION_DATABASE_URL:?MIGRATION_DATABASE_URL is required in .env}"
 
 cat <<'NOTICE'
-This rolls back only Phase 1.6 migration 00012 and returns the database to
-Phase 1.5 migration 00011. Stop quota-expiry worker processes before continuing.
-It does not remove Docker volumes or roll back Phase 1.5.
+This rolls back only the reservation-expiry migration (00012) and returns the
+database to the resource-quota schema (00011). Stop quota-expiry workers before
+continuing. It does not remove Docker volumes or roll back resource quotas.
 NOTICE
-read -r -p "Type ROLLBACK-1.6 to continue: " confirmation
-if [[ "$confirmation" != "ROLLBACK-1.6" ]]; then
+read -r -p "Type ROLLBACK-RESERVATION-EXPIRY to continue: " confirmation
+if [[ "$confirmation" != "ROLLBACK-RESERVATION-EXPIRY" ]]; then
     echo "Rollback cancelled."
     exit 1
 fi

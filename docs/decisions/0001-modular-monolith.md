@@ -1,6 +1,6 @@
 # ADR 0001: Modular monolith for the initial control plane
 
-- Status: Accepted for Phase 0–2
+- Status: Accepted for initial development
 - Date: 2026-12-03
 
 ## Context

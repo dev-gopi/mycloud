@@ -2,7 +2,7 @@
 
 ## Why the earlier test required an administrator-created user
 
-Phase 1.4.3 implemented authenticated invitation acceptance. Its acceptance API requires a valid MyCloud identity with a verified email address, because the service must bind the one-time invitation to the person who controls the invited mailbox. The earlier smoke test therefore used a pre-created Keycloak user as a test fixture.
+Invitation delivery implemented authenticated invitation acceptance. Its acceptance API requires a valid MyCloud identity with a verified email address, because the service must bind the one-time invitation to the person who controls the invited mailbox. The earlier smoke test therefore used a pre-created Keycloak user as a test fixture.
 
 That was a development shortcut, not the intended customer onboarding model. MyCloud should not ask an organization administrator to create another person's password or manually provision a Keycloak user. The intended flow is:
 

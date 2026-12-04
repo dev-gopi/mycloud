@@ -1,19 +1,12 @@
 # MyCloud — Cloud Control Plane Foundation
 
-MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The project is being delivered in incremental phases; the current local development snapshot includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, and tenant-wide PostgreSQL row-level security.
+MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The current implementation includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, tenant-wide PostgreSQL row-level security, resource quotas, and reservation expiry.
 
 ## Current implementation status
 
-- **Phase 1.2:** Keycloak OIDC authentication and local identity synchronization.
-- **Phase 1.3:** Organizations and projects.
-- **Phase 1.4.1–1.4.4:** Invitations, acceptance/email delivery, membership management, and audit events.
-- **Phase 1.4.5:** Scope-aware IAM RBAC authorization.
-- **Phase 1.4.6:** Forced project RLS.
-- **Phase 1.4.7:** Dedicated API, outbox-worker, migration, owner, and RLS-helper database roles.
-- **Phase 1.4.8:** Organization, membership, invitation, IAM role-binding, and audit RLS. Apply and verify it with the script below before treating it as enabled in a local database.
-- **Phase 1.5:** Organization/project resource quotas, reservation-backed usage accounting, atomic multi-resource reservations, idempotency, expiry handling, and quota administration/read APIs. Apply migration `00011` with `./scripts/apply-phase-1.5.sh`.
-
-- **Phase 1.6:** Bounded background expiry of stale reservations through a dedicated worker database role; no VM provisioning or live metering is included.
+- OIDC identity synchronization, organizations, projects, invitations, membership management, and audit events.
+- Scope-aware IAM RBAC, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
+- Organization/project resource quotas, reservation-backed accounting, idempotency, and bounded expiry through a dedicated worker role.
 
 ## Local prerequisites
 
@@ -26,7 +19,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 
 ```bash
 ./scripts/bootstrap-env.sh
-./scripts/apply-phase-1.4.8.sh
+./scripts/apply-platform.sh
 ```
 
 `scripts/bootstrap-env.sh` generates a `.env` with random local credentials and correctly aligned API, worker and migration URLs. `.env.example` documents the required settings. Do not commit `.env`; preserve `INVITATION_ENCRYPTION_KEY` when encrypted outbox events are pending.
@@ -45,7 +38,7 @@ make test-quota-integration
 make migrate-status
 ```
 
-Quota model and API details: [`docs/quotas/phase-1.5.md`](docs/quotas/phase-1.5.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md). Phase 1.4.8 patch notes: [`PATCH_NOTES_PHASE_1_4_8.md`](PATCH_NOTES_PHASE_1_4_8.md). Release scope and remaining placeholders: [`RELEASE_READINESS_PHASE_1_4.md`](RELEASE_READINESS_PHASE_1_4.md).
+Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/resource-quotas.md). Reservation expiry: [`docs/quotas/reservation-expiry.md`](docs/quotas/reservation-expiry.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md).
 
 ## Security boundaries
 
@@ -58,4 +51,4 @@ Quota model and API details: [`docs/quotas/phase-1.5.md`](docs/quotas/phase-1.5.
 
 ## Status
 
-The repository contains the Phase 1.4.8 tenant-security implementation and the Phase 1.5 quota/reservation foundation. Phase 1.5 is considered applied only after `./scripts/apply-phase-1.5.sh` completes successfully against the target database. Quota usage in this phase is reservation-backed accounting; live VM/storage/network metering and a production provisioning scheduler are subsequent phases.
+The repository contains tenant security, quota/reservation accounting, and reservation expiry. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; live VM/storage/network metering and a production provisioning scheduler are not yet included.
