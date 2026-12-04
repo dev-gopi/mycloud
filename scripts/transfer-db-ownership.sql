@@ -131,7 +131,7 @@ TO mycloud_owner;
 REVOKE ALL ON FUNCTION
     app_private.has_organization_permission(uuid, text),
     app_private.has_project_permission(uuid, uuid, text)
-FROM PUBLIC, mycloud_app, mycloud_worker;
+FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker;
 
 GRANT EXECUTE ON FUNCTION
     app_private.can_create_project(uuid),
@@ -143,10 +143,10 @@ TO mycloud_app;
 -- Database privileges: no public access, no runtime CREATE,
 -- and no runtime temporary tables.
 REVOKE ALL PRIVILEGES ON DATABASE mycloud
-    FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_migrator;
+    FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_migrator;
 
 GRANT CONNECT ON DATABASE mycloud
-    TO mycloud_app, mycloud_worker, mycloud_migrator;
+    TO mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_migrator;
 
 -- Schemas available to the API.
 GRANT USAGE ON SCHEMA
@@ -162,11 +162,11 @@ TO mycloud_worker;
 GRANT USAGE, CREATE ON SCHEMA public TO mycloud_owner;
 
 REVOKE CREATE ON SCHEMA
-    audit, iam, identity, platform, tenancy, app_private
-FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_rls;
+    audit, iam, identity, platform, tenancy, app_private, quotas
+FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_rls;
 
 REVOKE CREATE ON SCHEMA public
-FROM PUBLIC, mycloud_app, mycloud_worker;
+FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker;
 
 -- ------------------------------------------------------------
 -- API: identity
@@ -271,7 +271,7 @@ TO mycloud_worker;
 
 -- Audit mutation trigger function is not a runtime API.
 REVOKE ALL ON FUNCTION audit.reject_event_mutation()
-FROM PUBLIC, mycloud_app, mycloud_worker;
+FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker;
 
 -- ------------------------------------------------------------
 -- Final safety assertions
@@ -305,6 +305,20 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1
         FROM pg_roles
+        WHERE rolname = 'mycloud_quota_worker'
+          AND rolcanlogin = TRUE
+          AND rolinherit = FALSE
+          AND rolsuper = FALSE
+          AND rolcreaterole = FALSE
+          AND rolcreatedb = FALSE
+          AND rolreplication = FALSE
+          AND rolbypassrls = FALSE
+    ) THEN
+        RAISE EXCEPTION 'mycloud_quota_worker must remain a NOINHERIT least-privilege login';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_roles
         WHERE rolname = 'mycloud_rls'
           AND rolcanlogin = FALSE
           AND rolsuper = FALSE
@@ -318,7 +332,8 @@ BEGIN
     IF pg_has_role('mycloud_owner', 'mycloud_rls', 'SET')
        OR pg_has_role('mycloud_migrator', 'mycloud_rls', 'SET')
        OR pg_has_role('mycloud_app', 'mycloud_rls', 'SET')
-       OR pg_has_role('mycloud_worker', 'mycloud_rls', 'SET') THEN
+       OR pg_has_role('mycloud_worker', 'mycloud_rls', 'SET')
+       OR pg_has_role('mycloud_quota_worker', 'mycloud_rls', 'SET') THEN
         RAISE EXCEPTION 'A database owner, migration or runtime role can SET ROLE mycloud_rls';
     END IF;
 
@@ -436,6 +451,14 @@ BEGIN
 
     IF has_table_privilege('mycloud_worker', 'tenancy.invitations', 'SELECT') THEN
         RAISE EXCEPTION 'mycloud_worker must not directly SELECT invitations';
+    END IF;
+    IF has_table_privilege('mycloud_quota_worker', 'quotas.reservation_groups', 'SELECT')
+       OR has_table_privilege('mycloud_quota_worker', 'quotas.reservation_groups', 'INSERT')
+       OR has_table_privilege('mycloud_quota_worker', 'quotas.reservation_groups', 'UPDATE')
+       OR has_table_privilege('mycloud_quota_worker', 'quotas.reservation_groups', 'DELETE')
+       OR has_table_privilege('mycloud_worker', 'quotas.reservation_groups', 'SELECT')
+       OR has_table_privilege('mycloud_worker', 'quotas.reservation_groups', 'UPDATE') THEN
+        RAISE EXCEPTION 'Quota and outbox worker roles must not directly access quota tables';
     END IF;
     IF has_table_privilege('mycloud_worker', 'tenancy.organizations', 'SELECT') THEN
         RAISE EXCEPTION 'mycloud_worker must not directly SELECT organizations';

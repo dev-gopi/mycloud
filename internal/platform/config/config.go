@@ -29,17 +29,23 @@ type Config struct {
 }
 
 func Load() (Config, error) {
-	return load(true, "DATABASE_URL")
+	return load(true, "DATABASE_URL", true)
 }
 
-// LoadForWorker loads shared database, environment, and secret configuration
-// without requiring API-only OIDC settings. Background workers do not accept
-// customer HTTP requests and should not depend on an identity-provider URL.
+// LoadForWorker loads shared database, environment, and invitation secret
+// configuration without requiring API-only OIDC settings.
 func LoadForWorker() (Config, error) {
-	return load(false, "OUTBOX_DATABASE_URL")
+	return load(false, "OUTBOX_DATABASE_URL", true)
 }
 
-func load(requireOIDC bool, databaseEnv string) (Config, error) {
+// LoadForQuotaWorker loads the dedicated worker database URL without requiring
+// OIDC settings or the invitation encryption key (the quota worker handles no
+// encrypted invitation payloads).
+func LoadForQuotaWorker() (Config, error) {
+	return load(false, "QUOTA_WORKER_DATABASE_URL", false)
+}
+
+func load(requireOIDC bool, databaseEnv string, requireInvitationEncryptionKey bool) (Config, error) {
 	maxConns, err := int32Env("DB_MAX_CONNS", 20)
 	if err != nil {
 		return Config{}, err
@@ -52,16 +58,20 @@ func load(requireOIDC bool, databaseEnv string) (Config, error) {
 	issuer := strings.TrimRight(strings.TrimSpace(os.Getenv("OIDC_ISSUER_URL")), "/")
 	audience := strings.TrimSpace(os.Getenv("OIDC_AUDIENCE"))
 	allowedClients := csvEnv("OIDC_ALLOWED_CLIENT_IDS")
-	encryptionKeyRaw := strings.TrimSpace(os.Getenv("INVITATION_ENCRYPTION_KEY"))
+	var encryptionKeyRaw string
+	if requireInvitationEncryptionKey {
+		encryptionKeyRaw = strings.TrimSpace(os.Getenv("INVITATION_ENCRYPTION_KEY"))
+	}
 	encryptionKeyID := stringEnv("INVITATION_ENCRYPTION_KEY_ID", "local-v1")
 	var invitationEncryptionKey []byte
-	if encryptionKeyRaw != "" {
+	if requireInvitationEncryptionKey {
+		if encryptionKeyRaw == "" {
+			return Config{}, fmt.Errorf("INVITATION_ENCRYPTION_KEY is required and must contain 32 random bytes encoded as base64")
+		}
 		invitationEncryptionKey, err = base64.StdEncoding.DecodeString(encryptionKeyRaw)
 		if err != nil || len(invitationEncryptionKey) != 32 {
 			return Config{}, fmt.Errorf("INVITATION_ENCRYPTION_KEY must be standard base64 encoding of exactly 32 random bytes")
 		}
-	} else {
-		return Config{}, fmt.Errorf("INVITATION_ENCRYPTION_KEY is required and must contain 32 random bytes encoded as base64")
 	}
 	if encryptionKeyID == "" || len(encryptionKeyID) > 64 {
 		return Config{}, fmt.Errorf("INVITATION_ENCRYPTION_KEY_ID must contain between 1 and 64 characters")

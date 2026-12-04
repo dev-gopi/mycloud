@@ -13,6 +13,8 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 - **Phase 1.4.8:** Organization, membership, invitation, IAM role-binding, and audit RLS. Apply and verify it with the script below before treating it as enabled in a local database.
 - **Phase 1.5:** Organization/project resource quotas, reservation-backed usage accounting, atomic multi-resource reservations, idempotency, expiry handling, and quota administration/read APIs. Apply migration `00011` with `./scripts/apply-phase-1.5.sh`.
 
+- **Phase 1.6:** Bounded background expiry of stale reservations through a dedicated worker database role; no VM provisioning or live metering is included.
+
 ## Local prerequisites
 
 - Go 1.27.4 (see `go.mod` toolchain directive)

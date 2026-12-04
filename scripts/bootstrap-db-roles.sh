@@ -9,17 +9,21 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 
+./scripts/ensure-quota-worker-env.sh
+
 set -a
 source "$ROOT_DIR/.env"
 set +a
 
 : "${MYCLOUD_WORKER_DB_PASSWORD:?Missing worker password}"
+: "${MYCLOUD_QUOTA_WORKER_DB_PASSWORD:?Missing quota worker password}"
 : "${MYCLOUD_MIGRATOR_DB_PASSWORD:?Missing migrator password}"
 
 docker compose config --quiet
 
 docker compose exec -T \
     -e "MYCLOUD_WORKER_DB_PASSWORD=$MYCLOUD_WORKER_DB_PASSWORD" \
+    -e "MYCLOUD_QUOTA_WORKER_DB_PASSWORD=$MYCLOUD_QUOTA_WORKER_DB_PASSWORD" \
     -e "MYCLOUD_MIGRATOR_DB_PASSWORD=$MYCLOUD_MIGRATOR_DB_PASSWORD" \
     postgres \
     psql -X -v ON_ERROR_STOP=1 -U postgres -d mycloud \

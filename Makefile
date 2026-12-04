@@ -10,7 +10,7 @@ MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
         run-api run-outbox-worker test test-integration test-rls test-quota-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image clean-dev
+        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -59,11 +59,17 @@ mail-logs: ## Follow Mailpit logs
 run-api: env ## Run the Go API locally
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/api
 
+run-quota-expiry-worker: env ## Run the quota reservation expiry worker
+	@set -a; source ./.env; set +a; $(GO) run ./cmd/quota-expiry-worker
+
 run-outbox-worker: env ## Run the invitation email outbox worker
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/outbox-worker
 
 build-api-image: ## Build the unprivileged MyCloud API runtime image
 	docker build --target api-runtime -t mycloud-api:local .
+
+build-quota-expiry-worker-image: ## Build the unprivileged quota expiry worker runtime image
+	docker build --target quota-expiry-worker-runtime -t mycloud-quota-expiry-worker:local .
 
 build-outbox-worker-image: ## Build the unprivileged outbox worker runtime image
 	docker build --target outbox-worker-runtime -t mycloud-outbox-worker:local .
@@ -72,11 +78,14 @@ test: ## Run unit tests
 	$(GO) test ./...
 
 test-integration: env ## Run PostgreSQL integration tests against DATABASE_URL
-	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...
+	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$QUOTA_WORKER_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_QUOTA_WORKER_DATABASE_URL="$$QUOTA_WORKER_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...
 
 test-rls: env ## Run PostgreSQL project, tenant and quota RLS integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/tenancy -run '^(TestProjectRLSIsolationIntegration|TestTenantRLSPhase148Integration)$$'
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaReservationAndTenantIsolationIntegration$$'
+
+test-quota-expiry-worker: env ## Run the quota expiry worker privilege/integration test
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_QUOTA_WORKER_DATABASE_URL="$$QUOTA_WORKER_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaExpiryWorkerIntegration$$'
 
 test-quota-integration: env ## Run PostgreSQL quota and reservation integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/quotas -run '^TestQuotaReservationAndTenantIsolationIntegration$$'

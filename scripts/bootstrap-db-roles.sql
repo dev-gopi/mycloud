@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 
 -- Read passwords from the environment passed to psql.
+\getenv quota_worker_password MYCLOUD_QUOTA_WORKER_DB_PASSWORD
 \getenv worker_password MYCLOUD_WORKER_DB_PASSWORD
 \getenv migrator_password MYCLOUD_MIGRATOR_DB_PASSWORD
 
@@ -80,6 +81,27 @@ SELECT format(
 \gexec
 
 
+SELECT format(
+    'CREATE ROLE mycloud_quota_worker
+     LOGIN NOINHERIT NOSUPERUSER NOCREATEDB
+     NOCREATEROLE NOREPLICATION NOBYPASSRLS
+     PASSWORD %L',
+    :'quota_worker_password'
+)
+WHERE NOT EXISTS (
+    SELECT 1 FROM pg_roles WHERE rolname = 'mycloud_quota_worker'
+)
+\gexec
+
+SELECT format(
+    'ALTER ROLE mycloud_quota_worker
+     LOGIN NOINHERIT NOSUPERUSER NOCREATEDB
+     NOCREATEROLE NOREPLICATION NOBYPASSRLS
+     PASSWORD %L',
+    :'quota_worker_password'
+)
+\gexec
+
 -- 5. Explicit role switching without automatic inheritance.
 GRANT mycloud_owner TO mycloud_migrator
     WITH INHERIT FALSE, SET TRUE;
@@ -94,7 +116,7 @@ REVOKE mycloud_rls FROM mycloud_owner;
 
 -- 6. Database connection permissions.
 GRANT CONNECT ON DATABASE mycloud
-    TO mycloud_app, mycloud_worker, mycloud_migrator;
+    TO mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_migrator;
 
 -- Goose creates its version table before it can apply the first migration.
 -- The migration URL switches to this non-login role, so grant its schema
@@ -116,7 +138,8 @@ WHERE rolname IN (
     'mycloud_owner',
     'mycloud_rls',
     'mycloud_migrator',
-    'mycloud_worker'
+    'mycloud_worker',
+    'mycloud_quota_worker'
 )
 ORDER BY rolname;
 

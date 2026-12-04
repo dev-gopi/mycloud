@@ -24,6 +24,15 @@ COPY --from=outbox-worker-builder /out/mycloud-outbox-worker /mycloud-outbox-wor
 USER nonroot:nonroot
 ENTRYPOINT ["/mycloud-outbox-worker"]
 
+FROM go-base AS quota-expiry-worker-builder
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+    -o /out/mycloud-quota-expiry-worker ./cmd/quota-expiry-worker
+
+FROM gcr.io/distroless/static-debian13:nonroot AS quota-expiry-worker-runtime
+COPY --from=quota-expiry-worker-builder /out/mycloud-quota-expiry-worker /mycloud-quota-expiry-worker
+USER nonroot:nonroot
+ENTRYPOINT ["/mycloud-quota-expiry-worker"]
 # Keep API runtime last so `docker build .` remains backward-compatible.
 FROM gcr.io/distroless/static-debian13:nonroot AS api-runtime
 COPY --from=api-builder /out/mycloud-api /mycloud-api

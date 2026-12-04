@@ -34,6 +34,8 @@ jobs:
         run: go test -race ./...
       - name: Build API runtime image
         run: docker build --target api-runtime -t mycloud-api:ci .
+      - name: Build quota expiry worker runtime image
+        run: docker build --target quota-expiry-worker-runtime -t mycloud-quota-expiry-worker:ci .
       - name: Build outbox worker runtime image
         run: docker build --target outbox-worker-runtime -t mycloud-outbox-worker:ci .
 
@@ -51,12 +53,12 @@ jobs:
           cache-dependency-path: go.sum
       - name: Generate disposable local environment
         run: ./scripts/bootstrap-env.sh
-      - name: Apply Phase 1.5 and run PostgreSQL integration/RLS tests
-        run: ./scripts/apply-phase-1.5.sh
-      - name: Verify Phase 1.5-only rollback
-        run: printf 'ROLLBACK-1.5\n' | ./scripts/rollback-phase-1.5.sh
-      - name: Reapply Phase 1.5 and verify database tests again
-        run: ./scripts/apply-phase-1.5.sh
+      - name: Apply Phase 1.6 and run PostgreSQL integration/RLS/worker tests
+        run: ./scripts/apply-phase-1.6.sh
+      - name: Verify Phase 1.6-only rollback
+        run: printf 'ROLLBACK-1.6\n' | ./scripts/rollback-phase-1.6.sh
+      - name: Reapply Phase 1.6 and verify database tests again
+        run: ./scripts/apply-phase-1.6.sh
       - name: Collect dependency logs on failure
         if: failure()
         run: |
