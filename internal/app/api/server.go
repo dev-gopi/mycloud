@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/metering"
 	"github.com/dev-gopi/mycloud/internal/modules/quotas"
 	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
 	"github.com/dev-gopi/mycloud/internal/platform/authn"
@@ -52,9 +53,11 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	authorizationRepository := iam.NewRepository(pool)
 	quotaRepository := quotas.NewRepository(pool)
 	quotaService := quotas.NewService(quotaRepository)
+	meteringRepository := metering.NewRepository(pool)
+	meteringService := metering.NewService(meteringRepository)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           NewRouter(logger, pool, version, verifier, userRepository, tenancyRepository, invitationService, membershipService, authorizationRepository, quotaService),
+		Handler:           NewRouterWithMetering(logger, pool, version, verifier, userRepository, tenancyRepository, invitationService, membershipService, authorizationRepository, quotaService, meteringService),
 		ReadHeaderTimeout: cfg.HTTPReadTimeout,
 		ReadTimeout:       cfg.HTTPReadTimeout,
 		WriteTimeout:      cfg.HTTPWriteTimeout,

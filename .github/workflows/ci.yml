@@ -55,6 +55,8 @@ jobs:
         run: ./scripts/bootstrap-env.sh
       - name: Apply platform and run PostgreSQL integration/RLS/worker tests
         run: ./scripts/apply-platform.sh
+      - name: Verify usage-metering rollback
+        run: printf 'ROLLBACK-USAGE-METERING\n' | ./scripts/rollback-usage-metering.sh
       - name: Verify reservation-expiry rollback
         run: printf 'ROLLBACK-RESERVATION-EXPIRY\n' | ./scripts/rollback-reservation-expiry.sh
       - name: Reapply platform and verify database tests again

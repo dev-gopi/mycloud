@@ -162,7 +162,7 @@ TO mycloud_worker;
 GRANT USAGE, CREATE ON SCHEMA public TO mycloud_owner;
 
 REVOKE CREATE ON SCHEMA
-    audit, iam, identity, platform, tenancy, app_private, quotas
+    audit, iam, identity, platform, tenancy, app_private, quotas, metering
 FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_rls;
 
 REVOKE CREATE ON SCHEMA public
@@ -368,6 +368,65 @@ BEGIN
                OR array_position(p.proconfig, 'search_path=pg_catalog') IS NULL)
     ) THEN
         RAISE EXCEPTION 'A SECURITY DEFINER authorization helper has an unexpected owner or security mode';
+    END IF;
+
+    -- Phase 1.7 adds one narrow app_private SECURITY DEFINER predicate.
+    -- It must remain owned by mycloud_owner, not the BYPASSRLS helper role.
+    IF to_regprocedure('app_private.can_ingest_project_usage(uuid,uuid)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+           FROM pg_proc p
+           JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'app_private'
+             AND p.proname = 'can_ingest_project_usage'
+             AND p.proowner = 'mycloud_owner'::regrole
+             AND p.prosecdef
+             AND array_position(p.proconfig, 'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'can_ingest_project_usage must be a fixed-search-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+
+    -- Metering is append-only for the API. Projection tables are writable only
+    -- by the migration-owned SECURITY DEFINER trigger, never by runtime roles.
+    IF to_regclass('metering.usage_events') IS NOT NULL THEN
+        IF has_table_privilege('mycloud_app', 'metering.metric_catalog', 'INSERT')
+           OR has_table_privilege('mycloud_app', 'metering.metric_catalog', 'UPDATE')
+           OR has_table_privilege('mycloud_app', 'metering.metric_catalog', 'DELETE')
+           OR has_table_privilege('mycloud_app', 'metering.metric_catalog', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'mycloud_app must not modify the metering metric catalogue';
+        END IF;
+        IF has_table_privilege('mycloud_app', 'metering.usage_events', 'UPDATE')
+           OR has_table_privilege('mycloud_app', 'metering.usage_events', 'DELETE')
+           OR has_table_privilege('mycloud_app', 'metering.usage_events', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'mycloud_app must not mutate or truncate metering usage events';
+        END IF;
+        IF has_table_privilege('mycloud_app', 'metering.usage_hourly', 'INSERT')
+           OR has_table_privilege('mycloud_app', 'metering.usage_hourly', 'UPDATE')
+           OR has_table_privilege('mycloud_app', 'metering.usage_hourly', 'DELETE')
+           OR has_table_privilege('mycloud_app', 'metering.usage_hourly', 'TRUNCATE')
+           OR has_table_privilege('mycloud_app', 'metering.current_usage', 'INSERT')
+           OR has_table_privilege('mycloud_app', 'metering.current_usage', 'UPDATE')
+           OR has_table_privilege('mycloud_app', 'metering.current_usage', 'DELETE')
+           OR has_table_privilege('mycloud_app', 'metering.current_usage', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'mycloud_app must not mutate derived metering projections';
+        END IF;
+        IF to_regprocedure('metering.apply_usage_event_projection()') IS NOT NULL
+           AND NOT EXISTS (
+               SELECT 1
+               FROM pg_proc p
+               JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname = 'metering'
+                 AND p.proname = 'apply_usage_event_projection'
+                 AND p.proowner = 'mycloud_owner'::regrole
+                 AND p.prosecdef
+                 AND array_position(p.proconfig, 'search_path=pg_catalog') IS NOT NULL
+           ) THEN
+            RAISE EXCEPTION 'metering projection trigger must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
+        END IF;
+        IF has_schema_privilege('mycloud_worker', 'metering', 'USAGE')
+           OR has_schema_privilege('mycloud_quota_worker', 'metering', 'USAGE') THEN
+            RAISE EXCEPTION 'background workers must not have direct metering schema access';
+        END IF;
     END IF;
 
     IF has_table_privilege('mycloud_app', 'iam.role_permissions', 'UPDATE') THEN

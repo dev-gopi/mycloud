@@ -145,6 +145,60 @@ paths:
       summary: Remove a member
       parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/MemberUserID' } ]
       responses: { '200': { description: Removed member, content: { application/json: { schema: { $ref: '#/components/schemas/Member' } } } } }
+  /organizations/{organizationID}/projects/{projectID}/usage-events:
+    post:
+      tags: [Metering]
+      summary: Append an immutable project usage measurement
+      description: Requires project usage.ingest. Exact retries are idempotent; conflicting reuse of a source event identifier returns 409.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UsageEventInput' }
+      responses:
+        '201': { description: Usage event accepted, content: { application/json: { schema: { $ref: '#/components/schemas/UsageEvent' } } } }
+        '200': { description: Exact duplicate event replayed, content: { application/json: { schema: { $ref: '#/components/schemas/UsageEvent' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Source event identifier conflicts with another immutable payload }
+  /organizations/{organizationID}/projects/{projectID}/metering/hourly:
+    get:
+      tags: [Metering]
+      summary: Read hourly counter usage aggregates
+      description: Requires project usage.read. from and to must be UTC hour boundaries and the range may not exceed 31 days.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - name: metric_key
+          in: query
+          required: true
+          schema: { type: string, maxLength: 96 }
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200': { description: Hourly usage buckets, content: { application/json: { schema: { $ref: '#/components/schemas/HourlyUsage' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/usage/reconciliation:
+    get:
+      tags: [Metering]
+      summary: Compare measured current gauges with allocated quota usage
+      description: Requires project usage.read. Diagnostic only; this endpoint does not change quota counters.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+      responses:
+        '200': { description: Project quota reconciliation, content: { application/json: { schema: { $ref: '#/components/schemas/ReconciliationPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -172,4 +226,64 @@ components:
     Member: { type: object, properties: { user_id: { type: string, format: uuid }, email: { type: string, format: email }, display_name: { type: string }, status: { type: string }, roles: { type: array, items: { type: string } }, joined_at: { type: string, format: date-time }, created_at: { type: string, format: date-time } } }
     OrganizationPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Organization' } }, next_page_token: { type: string, format: uuid } } }
     ProjectPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Project' } }, next_page_token: { type: string, format: uuid } } }
+    UsageEventInput:
+      type: object
+      required: [metric_key, source_id, source_event_id, quantity, period_start, period_end]
+      properties:
+        metric_key: { type: string, maxLength: 96 }
+        source_id: { type: string, minLength: 8, maxLength: 128 }
+        source_event_id: { type: string, minLength: 8, maxLength: 128 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,17})(\.[0-9]{1,6})?$' }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        metadata: { type: object, maxProperties: 64, description: Optional JSON object up to 8 KiB before database encoding }
+    UsageEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        metric_key: { type: string }
+        unit: { type: string }
+        measurement_type: { type: string, enum: [gauge, counter] }
+        source_id: { type: string }
+        source_event_id: { type: string }
+        quantity: { type: string, description: Exact decimal string; do not parse as floating point }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
+        duplicate: { type: boolean }
+    HourlyBucket:
+      type: object
+      properties:
+        bucket_start: { type: string, format: date-time }
+        event_count: { type: integer, format: int64 }
+        quantity_total: { type: string }
+        min_quantity: { type: string }
+        max_quantity: { type: string }
+        first_event_at: { type: string, format: date-time }
+        last_event_at: { type: string, format: date-time }
+    HourlyUsage:
+      type: object
+      properties:
+        metric_key: { type: string }
+        unit: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        buckets: { type: array, items: { $ref: '#/components/schemas/HourlyBucket' } }
+    ReconciliationItem:
+      type: object
+      properties:
+        resource_key: { type: string }
+        unit: { type: string }
+        allocated: { type: integer, format: int64 }
+        observed_quantity: { type: string, nullable: true }
+        difference: { type: string, nullable: true }
+        observed_source_count: { type: integer, format: int64 }
+        latest_observed_at: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [matched, drift, unobserved] }
+    ReconciliationPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ReconciliationItem' } }
     MemberPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Member' } }, next_page_token: { type: string, format: uuid } } }

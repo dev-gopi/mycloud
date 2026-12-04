@@ -23,3 +23,14 @@ Quota update request body:
 ```
 
 Resource units are defined by the database `quotas.resource_catalog`. Missing organization limits deliberately block reservations; migration 00011 does not seed default numeric limits.
+
+
+## Resource usage metering
+
+| Method | Path | Permission |
+|---|---|---|
+| POST | `/api/v1/organizations/{organizationID}/projects/{projectID}/usage-events` | Project `usage.ingest` (project admin) |
+| GET | `/api/v1/organizations/{organizationID}/projects/{projectID}/metering/hourly` | Project `usage.read` |
+| GET | `/api/v1/organizations/{organizationID}/projects/{projectID}/usage/reconciliation` | Project `usage.read` |
+
+Usage quantities are decimal strings. Events are immutable and idempotent per organization/source/event identifier. Hourly counter buckets are UTC; reconciliation is diagnostic and does not modify the reservation-backed quota ledger. See [`docs/metering/usage-metering.md`](../../docs/metering/usage-metering.md) for interval semantics and the measurement contract.

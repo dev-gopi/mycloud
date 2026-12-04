@@ -1,12 +1,13 @@
 # MyCloud — Cloud Control Plane Foundation
 
-MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The current implementation includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, tenant-wide PostgreSQL row-level security, resource quotas, and reservation expiry.
+MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular monolith with PostgreSQL as its source of truth. The current implementation includes organization/project tenancy, OIDC identity, invitations, IAM RBAC, database role separation, tenant-wide PostgreSQL row-level security, resource quotas, reservation expiry, and tenant-scoped resource usage metering.
 
 ## Current implementation status
 
 - OIDC identity synchronization, organizations, projects, invitations, membership management, and audit events.
 - Scope-aware IAM RBAC, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
-- Organization/project resource quotas, reservation-backed accounting, idempotency, and bounded expiry through a dedicated worker role.
+- Organization/project resource quotas, reservation-backed admission accounting, idempotency, and bounded expiry through a dedicated worker role.
+- Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, and project quota reconciliation.
 
 ## Local prerequisites
 
@@ -24,7 +25,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 
 `scripts/bootstrap-env.sh` generates a `.env` with random local credentials and correctly aligned API, worker and migration URLs. `.env.example` documents the required settings. Do not commit `.env`; preserve `INVITATION_ENCRYPTION_KEY` when encrypted outbox events are pending.
 
-The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes. GitHub Actions builds both runtime images and runs the same database-backed integration/RLS workflow on pushes and pull requests, including a rollback/reapply check.
+The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes. GitHub Actions builds all three runtime images (API, outbox worker and quota-expiry worker) and runs the same database-backed integration/RLS workflow on pushes and pull requests, including a rollback/reapply check.
 
 ## Useful commands
 
@@ -35,10 +36,11 @@ go test -race ./...
 make test-integration
 make test-rls
 make test-quota-integration
+make test-metering-integration
 make migrate-status
 ```
 
-Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/resource-quotas.md). Reservation expiry: [`docs/quotas/reservation-expiry.md`](docs/quotas/reservation-expiry.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md).
+Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/resource-quotas.md). Usage ingestion, aggregation and reconciliation: [`docs/metering/usage-metering.md`](docs/metering/usage-metering.md). Reservation expiry: [`docs/quotas/reservation-expiry.md`](docs/quotas/reservation-expiry.md). Security model and policy detail: [`docs/security/postgresql-rls.md`](docs/security/postgresql-rls.md).
 
 ## Security boundaries
 
@@ -51,4 +53,4 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 
 ## Status
 
-The repository contains tenant security, quota/reservation accounting, and reservation expiry. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; live VM/storage/network metering and a production provisioning scheduler are not yet included.
+The repository contains tenant security, quota/reservation accounting, reservation expiry, and tenant-scoped resource usage metering. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; host-agent authenticated metering, production billing/pricing, and a production provisioning scheduler are not yet included. Metering events are immutable measurements; reconciliation reports drift but does not rewrite quota allocation counters.

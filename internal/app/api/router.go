@@ -13,6 +13,7 @@ import (
 	apiopenapi "github.com/dev-gopi/mycloud/api/openapi"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/metering"
 	"github.com/dev-gopi/mycloud/internal/modules/quotas"
 	"github.com/dev-gopi/mycloud/internal/modules/tenancy"
 	"github.com/dev-gopi/mycloud/internal/platform/authn"
@@ -40,6 +41,46 @@ func NewRouter(
 	membershipService tenancy.MembershipApplication,
 	authorizer iam.Authorizer,
 	quotaServices ...quotas.Application,
+) http.Handler {
+	var quotaService quotas.Application
+	if len(quotaServices) > 0 {
+		quotaService = quotaServices[0]
+	}
+	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
+		membershipService, authorizer, quotaService, nil)
+}
+
+// NewRouterWithMetering wires the Phase 1.7 metering application while keeping
+// NewRouter's original signature compatible with existing tests and callers.
+func NewRouterWithMetering(
+	logger *slog.Logger,
+	db readinessChecker,
+	version string,
+	verifier authn.TokenVerifier,
+	users identity.UserSynchronizer,
+	tenancyService tenancy.Service,
+	invitationService tenancy.InvitationApplication,
+	membershipService tenancy.MembershipApplication,
+	authorizer iam.Authorizer,
+	quotaService quotas.Application,
+	meteringService metering.Application,
+) http.Handler {
+	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
+		membershipService, authorizer, quotaService, meteringService)
+}
+
+func newRouter(
+	logger *slog.Logger,
+	db readinessChecker,
+	version string,
+	verifier authn.TokenVerifier,
+	users identity.UserSynchronizer,
+	tenancyService tenancy.Service,
+	invitationService tenancy.InvitationApplication,
+	membershipService tenancy.MembershipApplication,
+	authorizer iam.Authorizer,
+	quotaService quotas.Application,
+	meteringService metering.Application,
 ) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -122,14 +163,20 @@ func NewRouter(
 				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/members/{memberUserID}/reactivate", handlers.reactivate)
 				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Delete("/organizations/{organizationID}/members/{memberUserID}", handlers.remove)
 			}
-			if len(quotaServices) > 0 && quotaServices[0] != nil {
-				handlers := quotaHandlers{service: quotaServices[0]}
+			if quotaService != nil {
+				handlers := quotaHandlers{service: quotaService}
 				api.With(requireOrganizationPermission(logger, authorizer, "quotas.read")).Get("/organizations/{organizationID}/quotas", handlers.listOrganization)
 				api.With(requireOrganizationPermissionOrPermission(logger, authorizer, "usage.read", "quotas.manage")).Get("/organizations/{organizationID}/usage", handlers.listOrganizationUsage)
 				api.With(requireOrganizationPermission(logger, authorizer, "quotas.manage")).Put("/organizations/{organizationID}/quotas/{resourceKey}", handlers.setOrganizationLimit)
 				api.With(requireOrganizationPermission(logger, authorizer, "quotas.manage")).Put("/organizations/{organizationID}/projects/{projectID}/quotas/{resourceKey}", handlers.setProjectLimit)
 				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "quotas.read", "quotas.manage")).Get("/organizations/{organizationID}/projects/{projectID}/quotas", handlers.listProject)
 				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "usage.read", "quotas.manage")).Get("/organizations/{organizationID}/projects/{projectID}/usage", handlers.listProjectUsage)
+			}
+			if meteringService != nil {
+				handlers := meteringHandlers{service: meteringService}
+				api.With(requireProjectPermission(logger, authorizer, "usage.ingest")).Post("/organizations/{organizationID}/projects/{projectID}/usage-events", handlers.ingest)
+				api.With(requireProjectPermission(logger, authorizer, "usage.read")).Get("/organizations/{organizationID}/projects/{projectID}/metering/hourly", handlers.hourly)
+				api.With(requireProjectPermission(logger, authorizer, "usage.read")).Get("/organizations/{organizationID}/projects/{projectID}/usage/reconciliation", handlers.reconcileProject)
 			}
 		})
 	}
