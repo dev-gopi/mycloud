@@ -48,6 +48,7 @@ RETURNING id::text
 `, issuer, "quota-owner-"+suffix, "quota-owner-"+suffix+"@example.test").Scan(&userID); err != nil {
 		t.Fatalf("create quota integration identity: %v", err)
 	}
+	testUserIDs := []string{userID}
 
 	tenancyRepository := tenancy.NewRepository(apiPool)
 	organization, err := tenancyRepository.CreateOrganization(ctx, userID, "Quota Test "+suffix, "quota-test-"+suffix)
@@ -67,14 +68,26 @@ RETURNING id::text
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanupCancel()
 		if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
+			`DELETE FROM iam.role_bindings WHERE organization_id = $1::uuid`, organization.ID,
+		); cleanupErr != nil {
+			t.Errorf("delete quota test role bindings: %v", cleanupErr)
+		}
+		if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
+			`DELETE FROM tenancy.projects WHERE organization_id = $1::uuid`, organization.ID,
+		); cleanupErr != nil {
+			t.Errorf("delete quota test projects: %v", cleanupErr)
+		}
+		if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
 			`DELETE FROM tenancy.organizations WHERE id = $1::uuid`, organization.ID,
 		); cleanupErr != nil {
 			t.Errorf("delete quota test organization: %v", cleanupErr)
 		}
-		if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
-			`DELETE FROM identity.users WHERE id = $1::uuid`, userID,
-		); cleanupErr != nil {
-			t.Errorf("delete quota test identity: %v", cleanupErr)
+		for _, id := range testUserIDs {
+			if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
+				`DELETE FROM identity.users WHERE id = $1::uuid`, id,
+			); cleanupErr != nil {
+				t.Errorf("delete quota test identity %s: %v", id, cleanupErr)
+			}
 		}
 	})
 
@@ -169,15 +182,7 @@ RETURNING id::text
 `, issuer, subject+"-"+suffix, email, displayName).Scan(&id); err != nil {
 			t.Fatalf("create %s identity: %v", displayName, err)
 		}
-		t.Cleanup(func() {
-			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cleanupCancel()
-			if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
-				`DELETE FROM identity.users WHERE id = $1::uuid`, id,
-			); cleanupErr != nil {
-				t.Errorf("delete %s identity: %v", displayName, cleanupErr)
-			}
-		})
+		testUserIDs = append(testUserIDs, id)
 		return id
 	}
 	quotaReaderID := createTestIdentity("quota-reader", "Quota-only Reader")
@@ -440,15 +445,7 @@ RETURNING id::text
 `, issuer, "quota-outsider-"+suffix, "quota-outsider-"+suffix+"@example.test").Scan(&outsiderID); err != nil {
 		t.Fatalf("create quota isolation outsider: %v", err)
 	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, cleanupErr := cleanupPool.Exec(cleanupCtx,
-			`DELETE FROM identity.users WHERE id = $1::uuid`, outsiderID,
-		); cleanupErr != nil {
-			t.Errorf("delete quota isolation outsider: %v", cleanupErr)
-		}
-	})
+	testUserIDs = append(testUserIDs, outsiderID)
 	outsiderViews, err := repository.List(ctx, outsiderID, organization.ID, project.ID)
 	if err != nil {
 		t.Fatalf("list another tenant's quota view: %v", err)
