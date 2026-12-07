@@ -66,7 +66,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	computeService := compute.NewService(computeRepository)
 	auditRepository := audit.NewRepository(pool)
 	server := &http.Server{
-		Addr:              cfg.HTTPAddr,
+		Addr: cfg.HTTPAddr,
 		Handler: NewRouter(RouterDeps{
 			Logger:                   logger,
 			DB:                       pool,
