@@ -25,13 +25,13 @@ func TestValidateCreate(t *testing.T) {
 	}
 }
 func TestLifecycleTransitionGraph(t *testing.T) {
-	allowed := [][2]string{{StatusPending, StatusProvisioning}, {StatusProvisioning, StatusActive}, {StatusActive, StatusUpdating}, {StatusUpdating, StatusActive}, {StatusActive, StatusDeleting}, {StatusDeleting, StatusDeleted}}
+	allowed := [][2]string{{StatusPending, StatusProvisioning}, {StatusProvisioning, StatusActive}, {StatusActive, StatusUpdating}, {StatusUpdating, StatusActive}, {StatusActive, StatusDeleting}}
 	for _, pair := range allowed {
 		if err := ValidateTransition(pair[0], pair[1]); err != nil {
 			t.Errorf("%s -> %s rejected: %v", pair[0], pair[1], err)
 		}
 	}
-	denied := [][2]string{{StatusPending, StatusActive}, {StatusDeleted, StatusActive}, {StatusActive, StatusProvisioning}, {StatusDeleted, StatusDeleting}, {StatusFailed, StatusActive}, {StatusFailed, StatusProvisioning}}
+	denied := [][2]string{{StatusDeleting, StatusDeleted}, {StatusPending, StatusActive}, {StatusDeleted, StatusActive}, {StatusActive, StatusProvisioning}, {StatusDeleted, StatusDeleting}, {StatusFailed, StatusActive}, {StatusFailed, StatusProvisioning}}
 	for _, pair := range denied {
 		if err := ValidateTransition(pair[0], pair[1]); err == nil {
 			t.Errorf("%s -> %s unexpectedly allowed", pair[0], pair[1])
@@ -57,7 +57,7 @@ func TestValidateMetadataAndTransitionInput(t *testing.T) {
 	if err := ValidateTransitionInput(TransitionInput{ToStatus: StatusActive, FailureReason: "not a failure"}); err == nil {
 		t.Fatal("failure reason on active transition should be rejected")
 	}
-	if err := ValidateTransitionInput(TransitionInput{ToStatus: StatusDeleted, ExternalResourceID: "provider-vm-001"}); err == nil {
-		t.Fatal("external ID on non-active transition should be rejected")
+	if err := ValidateTransitionInput(TransitionInput{ToStatus: StatusDeleted}); err == nil {
+		t.Fatal("deleted is a worker-only terminal state and must be rejected by the API")
 	}
 }

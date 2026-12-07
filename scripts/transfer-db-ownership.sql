@@ -449,6 +449,81 @@ BEGIN
        ) THEN
         RAISE EXCEPTION 'inventory.record_lifecycle_event must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
     END IF;
+    -- Phase 1.9 queue functions are the only inventory control-plane surface
+    -- exposed to the worker. The worker receives EXECUTE, never table access.
+    IF to_regprocedure('platform.enqueue_provisioning_job(uuid,uuid,uuid,uuid,text)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='platform' AND p.proname='enqueue_provisioning_job'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'platform.enqueue_provisioning_job must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regprocedure('platform.claim_provisioning_jobs(text,integer,integer)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='platform' AND p.proname='claim_provisioning_jobs'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'platform.claim_provisioning_jobs must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regprocedure('platform.finish_provisioning_job(uuid,text,boolean,text,text,boolean,integer)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='platform' AND p.proname='finish_provisioning_job'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'platform.finish_provisioning_job must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regprocedure('quotas.commit_inventory_reservation_worker(uuid,text)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='quotas' AND p.proname='commit_inventory_reservation_worker'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'quota provisioning commit helper must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regprocedure('quotas.release_inventory_reservation_worker(uuid)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='quotas' AND p.proname='release_inventory_reservation_worker'
+             AND p.proowner='mycloud_owner'::regrole AND p.prosecdef
+             AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'quota provisioning release helper must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+    IF to_regclass('inventory.provisioning_jobs') IS NOT NULL THEN
+        IF has_schema_privilege('mycloud_worker','inventory','USAGE')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_jobs','SELECT')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_jobs','INSERT')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_jobs','UPDATE')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_jobs','DELETE') THEN
+            RAISE EXCEPTION 'mycloud_worker must use provisioning SECURITY DEFINER functions only';
+        END IF;
+        IF has_table_privilege('mycloud_app','inventory.provisioning_jobs','INSERT')
+           OR has_table_privilege('mycloud_app','inventory.provisioning_jobs','UPDATE')
+           OR has_table_privilege('mycloud_app','inventory.provisioning_jobs','DELETE') THEN
+            RAISE EXCEPTION 'mycloud_app may read provisioning jobs but must enqueue only through the SECURITY DEFINER function';
+        END IF;
+        IF has_function_privilege('mycloud_worker','platform.enqueue_provisioning_job(uuid,uuid,uuid,uuid,text)','EXECUTE') THEN
+            RAISE EXCEPTION 'mycloud_worker must not enqueue provisioning jobs';
+        END IF;
+        IF has_function_privilege('mycloud_worker','quotas.commit_inventory_reservation_worker(uuid,text)','EXECUTE')
+           OR has_function_privilege('mycloud_worker','quotas.release_inventory_reservation_worker(uuid)','EXECUTE')
+           OR has_function_privilege('mycloud_app','quotas.commit_inventory_reservation_worker(uuid,text)','EXECUTE')
+           OR has_function_privilege('mycloud_app','quotas.release_inventory_reservation_worker(uuid)','EXECUTE') THEN
+            RAISE EXCEPTION 'runtime roles must not call inventory quota compensation helpers directly';
+        END IF;
+        IF NOT has_function_privilege('mycloud_worker','platform.claim_provisioning_jobs(text,integer,integer)','EXECUTE')
+           OR NOT has_function_privilege('mycloud_worker','platform.finish_provisioning_job(uuid,text,boolean,text,text,boolean,integer)','EXECUTE') THEN
+            RAISE EXCEPTION 'mycloud_worker is missing provisioning queue function privileges';
+        END IF;
+    END IF;
+
     IF to_regprocedure('app_private.can_create_inventory_resource(uuid,uuid)') IS NOT NULL
        AND (NOT EXISTS (
            SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace

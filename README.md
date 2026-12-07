@@ -56,3 +56,7 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 ## Status
 
 The repository contains tenant security, quota/reservation accounting, reservation expiry, and tenant-scoped resource usage metering, and project-scoped resource inventory with lifecycle history. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; host-agent authenticated metering, production billing/pricing, and a production provisioning scheduler/provider adapter are not yet included. Inventory registration records desired resources but does not create provider resources yet. Metering events are immutable measurements; reconciliation reports drift but does not rewrite quota allocation counters.
+
+## Resource provisioning
+
+Phase 1.9 adds durable asynchronous provisioning and deletion jobs. See [PHASE_1_9.md](PHASE_1_9.md) and [the provisioning guide](docs/provisioning/async-resource-provisioning.md).

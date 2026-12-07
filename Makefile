@@ -10,7 +10,7 @@ MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
         run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker clean-dev
+        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ run-quota-expiry-worker: env ## Run the quota reservation expiry worker
 run-outbox-worker: env ## Run the invitation email outbox worker
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/worker/outbox
 
+run-provisioning-worker: env ## Run the asynchronous resource provisioning worker
+	@set -a; source ./.env; set +a; $(GO) run ./cmd/worker/provisioning
+
 build-api-image: ## Build the unprivileged MyCloud API runtime image
 	docker build --target api-runtime -t mycloud-api:local .
 
@@ -74,8 +77,14 @@ build-quota-expiry-worker-image: ## Build the unprivileged quota expiry worker r
 build-outbox-worker-image: ## Build the unprivileged outbox worker runtime image
 	docker build --target outbox-worker-runtime -t mycloud-outbox-worker:local .
 
+build-provisioning-worker-image: ## Build the unprivileged provisioning worker runtime image
+	docker build --target provisioning-worker-runtime -t mycloud-provisioning-worker:local .
+
 test: ## Run unit tests
 	$(GO) test ./...
+
+test-provisioning: ## Run provisioning worker unit tests
+	$(GO) test -count=1 -v ./internal/modules/provisioning
 
 test-integration: env ## Run PostgreSQL integration tests against DATABASE_URL
 	@set -a; source ./.env; set +a; test -n "$$OUTBOX_DATABASE_URL" && test -n "$$QUOTA_WORKER_DATABASE_URL" && test -n "$$MIGRATION_DATABASE_URL" && MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_QUOTA_WORKER_DATABASE_URL="$$QUOTA_WORKER_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 ./...

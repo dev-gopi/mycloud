@@ -45,6 +45,12 @@ func LoadForQuotaWorker() (Config, error) {
 	return load(false, "QUOTA_WORKER_DATABASE_URL", false)
 }
 
+// LoadForProvisioningWorker uses the shared least-privilege background-worker
+// login without requiring API OIDC or invitation-email encryption settings.
+func LoadForProvisioningWorker() (Config, error) {
+	return load(false, "OUTBOX_DATABASE_URL", false)
+}
+
 func load(requireOIDC bool, databaseEnv string, requireInvitationEncryptionKey bool) (Config, error) {
 	maxConns, err := int32Env("DB_MAX_CONNS", 20)
 	if err != nil {

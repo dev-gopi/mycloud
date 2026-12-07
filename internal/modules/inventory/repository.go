@@ -78,6 +78,15 @@ func (r *PostgresRepository) Create(ctx context.Context, userID, orgID, projectI
 	if err != nil {
 		return Resource{}, translateError(err)
 	}
+	// Enqueue provisioning in the same transaction as resource registration.
+	// The SECURITY DEFINER function is idempotent for a given resource.
+	var provisioningJobID string
+	if err := tx.QueryRow(ctx, `SELECT platform.enqueue_provisioning_job($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5)::text`, orgID, projectID, out.ID, userID, input.IdempotencyKey).Scan(&provisioningJobID); err != nil {
+		return Resource{}, translateError(err)
+	}
+	if provisioningJobID == "" {
+		return Resource{}, fmt.Errorf("provisioning enqueue returned an empty job id")
+	}
 	if err := tx.Commit(ctx); err != nil {
 		// A failed COMMIT response is ambiguous: PostgreSQL may have committed.
 		// Keep the reservation so an idempotent retry can resolve the outcome.

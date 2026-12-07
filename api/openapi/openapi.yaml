@@ -202,11 +202,11 @@ paths:
   /organizations/{organizationID}/projects/{projectID}/resources:
     post:
       tags: [Inventory]
-      summary: Register a resource and reserve its quota
+      summary: Register a resource, reserve quota, and queue provisioning
       parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateInventoryResourceInput' } } } }
       responses:
-        '201': { description: Resource registered in pending state, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryResource' } } } }
+        '201': { description: Resource registered in pending state with a durable provisioning job queued, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryResource' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: Quota or idempotency conflict }
@@ -228,7 +228,8 @@ paths:
   /organizations/{organizationID}/projects/{projectID}/resources/{resourceID}/transitions:
     post:
       tags: [Inventory]
-      summary: Apply a validated resource lifecycle transition
+      summary: Request a resource lifecycle transition
+      description: Moving to deleting queues asynchronous provider cleanup. The deleted terminal state is worker-managed.
       parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' }, { name: resourceID, in: path, required: true, schema: { type: string, format: uuid } } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResourceTransitionInput' } } } }
       responses:
@@ -277,7 +278,7 @@ components:
       type: object
       required: [to_status]
       properties:
-        to_status: { type: string, enum: [provisioning, active, updating, deleting, deleted, failed] }
+        to_status: { type: string, enum: [provisioning, active, updating, deleting, failed] }
         external_resource_id: { type: string, maxLength: 256 }
         failure_reason: { type: string, maxLength: 512 }
     InventoryResource:

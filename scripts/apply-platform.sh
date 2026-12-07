@@ -63,10 +63,12 @@ make test-integration
 printf '\n[8/9] RLS, quota concurrency, metering, inventory and worker tests...\n'
 make test-rls
 make test-quota-expiry-worker
+make test-provisioning
 
 printf '\n[9/9] Building API/worker images and checking migration status...\n'
 make build-api-image
 make build-quota-expiry-worker-image
+make build-provisioning-worker-image
 make migrate-status
 
 printf '\nPlatform apply and verification completed successfully.\n'

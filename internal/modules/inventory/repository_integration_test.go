@@ -87,6 +87,13 @@ func TestInventoryLifecycleRLSAndAuditIntegration(t *testing.T) {
 	if duplicate.ID != resource.ID {
 		t.Fatalf("duplicate returned %s, want %s", duplicate.ID, resource.ID)
 	}
+	var queuedJobs int
+	if err := cleanupPool.QueryRow(ctx, `SELECT count(*) FROM inventory.provisioning_jobs WHERE organization_id=$1::uuid AND project_id=$2::uuid AND resource_id=$3::uuid AND operation='provision' AND status='queued'`, org.ID, project.ID, resource.ID).Scan(&queuedJobs); err != nil {
+		t.Fatalf("read provisioning queue entry: %v", err)
+	}
+	if queuedJobs != 1 {
+		t.Fatalf("provisioning jobs=%d, want exactly one idempotent queue entry", queuedJobs)
+	}
 	if _, err := repo.Get(ctx, userID, org.ID, other.ID, resource.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-project read error=%v, want not found", err)
 	}

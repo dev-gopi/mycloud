@@ -93,7 +93,7 @@ func (s *Service) Transition(ctx context.Context, userID, organizationID, projec
 	}
 	// Release after a terminal state. A failed release is recoverable by retrying
 	// the same terminal transition; the reservation release operation is idempotent.
-	if input.ToStatus == StatusDeleted || (input.ToStatus == StatusFailed && (current.Status == StatusPending || current.Status == StatusProvisioning)) {
+	if input.ToStatus == StatusFailed && (current.Status == StatusPending || current.Status == StatusProvisioning) {
 		if err := releaseQuotaReservation(ctx, s.quotas, userID, organizationID, current.ReservationID); err != nil {
 			return updated, fmt.Errorf("resource state changed but quota release failed; retry transition: %w", err)
 		}

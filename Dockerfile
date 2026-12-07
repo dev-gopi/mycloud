@@ -29,6 +29,17 @@ COPY --from=outbox-worker-builder /out/mycloud-outbox-worker /mycloud-outbox-wor
 USER nonroot:nonroot
 ENTRYPOINT ["/mycloud-outbox-worker"]
 
+
+FROM go-base AS provisioning-worker-builder
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+    -o /out/mycloud-provisioning-worker ./cmd/worker/provisioning
+
+FROM gcr.io/distroless/static-debian13:nonroot AS provisioning-worker-runtime
+COPY --from=provisioning-worker-builder /out/mycloud-provisioning-worker /mycloud-provisioning-worker
+USER nonroot:nonroot
+ENTRYPOINT ["/mycloud-provisioning-worker"]
+
 FROM go-base AS quota-expiry-worker-builder
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \

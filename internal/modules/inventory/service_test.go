@@ -165,14 +165,14 @@ func TestProvisioningFailureReleasesButUpdateFailureRetainsQuota(t *testing.T) {
 	}
 }
 
-func TestTerminalTransitionReleasesQuota(t *testing.T) {
+func TestDeletedStateIsWorkerOnly(t *testing.T) {
 	repo, q := &fakeRepo{resource: Resource{ID: testResource, Status: StatusDeleting, ReservationID: "c5306326-8ea0-4463-be50-df663301e027"}}, &fakeQuota{}
 	s := NewService(repo, q)
 	_, err := s.Transition(context.Background(), testUser, testOrg, testProject, testResource, TransitionInput{ToStatus: StatusDeleted})
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("error=%v, want worker-only terminal state rejection", err)
 	}
-	if q.releaseCalls != 1 {
-		t.Fatalf("release calls=%d", q.releaseCalls)
+	if q.releaseCalls != 0 {
+		t.Fatalf("API must not release quota before provider deletion: %+v", q)
 	}
 }

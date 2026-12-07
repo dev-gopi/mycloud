@@ -137,7 +137,7 @@ func ValidateCreate(input CreateInput) error {
 }
 func ValidateTransitionInput(input TransitionInput) error {
 	switch input.ToStatus {
-	case StatusProvisioning, StatusActive, StatusUpdating, StatusDeleting, StatusDeleted, StatusFailed:
+	case StatusProvisioning, StatusActive, StatusUpdating, StatusDeleting, StatusFailed:
 	default:
 		return ErrInvalidInput
 	}
@@ -156,7 +156,7 @@ func ValidateTransition(from, to string) error {
 		StatusActive:       {StatusUpdating: true, StatusDeleting: true},
 		StatusUpdating:     {StatusActive: true, StatusFailed: true, StatusDeleting: true},
 		StatusFailed:       {StatusDeleting: true},
-		StatusDeleting:     {StatusDeleted: true, StatusFailed: true}, StatusDeleted: {},
+		StatusDeleting:     {StatusFailed: true}, StatusDeleted: {},
 	}
 	if from == to {
 		return nil

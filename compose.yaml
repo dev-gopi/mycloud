@@ -69,6 +69,30 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Background resource provisioning. Start explicitly with --profile workers.
+  provisioning-worker:
+    build:
+      context: .
+      target: provisioning-worker-runtime
+    image: mycloud-provisioning-worker:local
+    profiles: ["workers"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      OUTBOX_DATABASE_URL: postgres://mycloud_worker:${MYCLOUD_WORKER_DB_PASSWORD:?Set MYCLOUD_WORKER_DB_PASSWORD in .env}@postgres:5432/mycloud?sslmode=disable
+      PROVISIONING_WORKER_ID: ${PROVISIONING_WORKER_ID:-}
+      PROVISIONING_POLL_INTERVAL: ${PROVISIONING_POLL_INTERVAL:-5s}
+      PROVISIONING_LEASE_DURATION: ${PROVISIONING_LEASE_DURATION:-2m}
+      PROVISIONING_RETRY_BASE: ${PROVISIONING_RETRY_BASE:-5s}
+      PROVISIONING_RETRY_MAXIMUM: ${PROVISIONING_RETRY_MAXIMUM:-5m}
+      PROVISIONING_BATCH_SIZE: ${PROVISIONING_BATCH_SIZE:-10}
+      PROVISIONING_ENABLE_MOCK: ${PROVISIONING_ENABLE_MOCK:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
   # Local development SMTP capture. No mail is sent to the public internet.
   mailpit:
     image: axllent/mailpit:v1.34.1
