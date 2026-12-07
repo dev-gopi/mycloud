@@ -89,6 +89,17 @@ ALTER FUNCTION app_private.is_current_invitation(uuid, uuid, text, bytea)
 ALTER FUNCTION app_private.guard_invitation_recipient_update()
     OWNER TO mycloud_rls;
 
+DO $$
+BEGIN
+    IF to_regprocedure('app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)') IS NOT NULL THEN
+        EXECUTE 'ALTER FUNCTION app_private.evaluate_iam_policies(uuid, uuid, uuid, text, text) OWNER TO mycloud_rls';
+    END IF;
+    IF to_regprocedure('app_private.is_active_policy_user_target(uuid,uuid,uuid)') IS NOT NULL THEN
+        EXECUTE 'ALTER FUNCTION app_private.is_active_policy_user_target(uuid, uuid, uuid) OWNER TO mycloud_rls';
+    END IF;
+END
+$$;
+
 -- Grant the RLS helper only the schema access and reads
 -- required by the SECURITY DEFINER predicate functions.
 GRANT USAGE ON SCHEMA
@@ -106,6 +117,14 @@ GRANT SELECT ON
     iam.role_permissions
 TO mycloud_rls;
 
+DO $$
+BEGIN
+    IF to_regclass('iam.policies') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON iam.policies, iam.policy_bindings TO mycloud_rls';
+    END IF;
+END
+$$;
+
 -- Even the BYPASSRLS helper receives only the identity fields its audited
 -- predicates consume. It never needs OIDC issuer/subject or profile names.
 REVOKE SELECT ON identity.users FROM mycloud_rls;
@@ -120,6 +139,17 @@ GRANT EXECUTE ON FUNCTION app_private.current_user_id()
     TO mycloud_rls;
 GRANT EXECUTE ON FUNCTION app_private.current_invitation_token_hash()
     TO mycloud_rls;
+
+DO $$
+BEGIN
+    IF to_regprocedure('app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)') IS NOT NULL THEN
+        EXECUTE 'GRANT EXECUTE ON FUNCTION app_private.evaluate_iam_policies(uuid, uuid, uuid, text, text) TO mycloud_app';
+    END IF;
+    IF to_regprocedure('app_private.is_active_policy_user_target(uuid,uuid,uuid)') IS NOT NULL THEN
+        EXECUTE 'GRANT EXECUTE ON FUNCTION app_private.is_active_policy_user_target(uuid, uuid, uuid) TO mycloud_app';
+    END IF;
+END
+$$;
 
 -- The project policy functions execute as mycloud_owner.
 -- They need permission to invoke the two helper functions.
@@ -244,6 +274,14 @@ TO mycloud_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE
 ON iam.role_bindings TO mycloud_app;
+
+DO $$
+BEGIN
+    IF to_regclass('iam.policies') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON iam.policies, iam.policy_bindings TO mycloud_app';
+    END IF;
+END
+$$;
 
 -- ------------------------------------------------------------
 -- API: audit and platform
@@ -630,6 +668,45 @@ BEGIN
 
     IF has_table_privilege('mycloud_app', 'iam.role_permissions', 'UPDATE') THEN
         RAISE EXCEPTION 'mycloud_app must not UPDATE the IAM permission catalog';
+    END IF;
+    IF to_regprocedure('app_private.is_active_policy_user_target(uuid,uuid,uuid)') IS NOT NULL THEN
+        IF NOT has_function_privilege('mycloud_app', 'app_private.is_active_policy_user_target(uuid,uuid,uuid)', 'EXECUTE') THEN
+            RAISE EXCEPTION 'mycloud_app is missing the policy principal validation function grant';
+        END IF;
+        IF has_function_privilege('mycloud_worker', 'app_private.is_active_policy_user_target(uuid,uuid,uuid)', 'EXECUTE')
+           OR has_function_privilege('mycloud_quota_worker', 'app_private.is_active_policy_user_target(uuid,uuid,uuid)', 'EXECUTE') THEN
+            RAISE EXCEPTION 'background workers must not execute policy principal validation';
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='app_private' AND p.proname='is_active_policy_user_target'
+              AND p.proowner='mycloud_rls'::regrole AND p.prosecdef
+              AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+        ) THEN
+            RAISE EXCEPTION 'policy principal validation must be fixed-path SECURITY DEFINER owned by mycloud_rls';
+        END IF;
+    END IF;
+
+    IF to_regprocedure('app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)') IS NOT NULL THEN
+        IF NOT has_function_privilege('mycloud_app', 'app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)', 'EXECUTE') THEN
+            RAISE EXCEPTION 'mycloud_app is missing the IAM policy evaluation function grant';
+        END IF;
+        IF has_function_privilege('mycloud_worker', 'app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)', 'EXECUTE')
+           OR has_function_privilege('mycloud_quota_worker', 'app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)', 'EXECUTE') THEN
+            RAISE EXCEPTION 'background workers must not execute IAM policy evaluation';
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='app_private' AND p.proname='evaluate_iam_policies'
+              AND p.proowner='mycloud_rls'::regrole AND p.prosecdef
+              AND array_position(p.proconfig,'search_path=pg_catalog') IS NOT NULL
+        ) THEN
+            RAISE EXCEPTION 'IAM policy evaluation must be fixed-path SECURITY DEFINER owned by mycloud_rls';
+        END IF;
+        IF NOT has_table_privilege('mycloud_rls', 'iam.policies', 'SELECT')
+           OR NOT has_table_privilege('mycloud_rls', 'iam.policy_bindings', 'SELECT') THEN
+            RAISE EXCEPTION 'mycloud_rls is missing IAM policy metadata read grants';
+        END IF;
     END IF;
 
     IF has_table_privilege('mycloud_rls', 'identity.users', 'SELECT') THEN

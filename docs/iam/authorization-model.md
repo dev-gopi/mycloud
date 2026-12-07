@@ -17,16 +17,17 @@ Scopes are explicit:
 
 ## Decision algorithm
 
-The repository grants access only when all of the following are true:
+The authorization repository combines role-based permissions with custom IAM policies:
 
 1. The local identity exists and is active.
-2. The organization membership exists and is active.
-3. The organization exists and is active.
-4. A role binding exists for the subject at the exact requested scope.
-5. The binding's role has the exact requested permission in `iam.role_permissions`.
-6. For project actions, the project exists and is active and the subject has an active `tenancy.project_memberships` row.
+2. The organization membership and organization are active.
+3. Project actions additionally require an active project and active project membership.
+4. A role binding with the exact requested scope may grant the catalog permission.
+5. Attached custom policy statements are matched by exact action key and scoped resource pattern.
+6. An explicit custom-policy `Deny` overrides both role permissions and custom-policy `Allow` statements. Otherwise, either a matching role permission or policy `Allow` grants access. No matching grant means deny.
+7. The organization root user is the protected break-glass principal and is not subject to identity-attached custom policy statements. The root identity remains protected from demotion, suspension and removal. This does not override service-level invariants, tenant isolation or platform controls.
 
-No matching row means deny. Database errors are returned as errors and the HTTP middleware responds with 503; they are never converted to allow.
+Database errors are returned as errors and the HTTP middleware responds with 503; they are never converted to allow. Explicit denies are also terminal in middleware that supports an alternative permission path; they cannot be bypassed by a fallback permission check.
 
 ## No implicit project inheritance
 
@@ -65,6 +66,10 @@ Migration 00007 adds `organizations.members.read` to owner and admin only.
 
 The API middleware is an early authorization gate. Existing repository methods continue to validate organization membership and sensitive role transitions. Resource repositories must still constrain operations by organization/project/resource ownership. For high-risk mutations, the final authorization check and write must be performed in the same database transaction to prevent time-of-check/time-of-use races.
 
-## Explicitly out of scope
+## Custom IAM policies
 
-This implementation implements RBAC. It does not yet implement ABAC, custom customer-defined policies, policy simulation, permission caching, resource tags, deny policies, database RLS or organization-wide project inheritance. Those features need separate threat models and migrations.
+Custom policy documents are tenant-owned and can be organization-scoped or restricted to one project. They attach to one active organization user or a scope-compatible built-in role. Actions are exact keys from `iam.permissions`; action wildcards and IAM-administration actions are rejected. Resource patterns use MyCloud resource identifiers and can include only the supported trailing wildcard segments. See [custom IAM policies](custom-policies.md) for the document contract and APIs.
+
+Policy administration remains role-managed (`iam.policies.read` and `iam.policies.manage`) and cannot be delegated by custom documents. Policy creation/update/attachment changes append immutable audit events in the same transaction. Policy bindings to users are checked for active organization membership and, for project policies, active project membership both in the service and in database RLS.
+
+Custom policies are currently an authorization backend/API feature; the browser console does not yet include a full policy editor or policy simulator. ABAC conditions, resource tags, policy simulation, policy caching, customer-defined roles, service control policies and policy export are future work.

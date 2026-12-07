@@ -181,6 +181,17 @@ func NewRouter(deps RouterDeps) http.Handler {
 				handlers := auditHandlers{service: auditService}
 				api.With(requireOrganizationPermission(logger, authorizer, "audit.events.read")).Get("/organizations/{organizationID}/audit-events", handlers.list)
 			}
+			if policyService, ok := authorizer.(iam.PolicyApplication); ok && policyService != nil {
+				handlers := policyHandlers{service: policyService}
+				base := "/organizations/{organizationID}/iam/policies"
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Get(base, handlers.list)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Post(base, handlers.create)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Patch(base+"/{policyID}", handlers.update)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Delete(base+"/{policyID}", handlers.delete)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Get(base+"/{policyID}/bindings", handlers.listBindings)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Post(base+"/{policyID}/bindings", handlers.attach)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Delete(base+"/bindings/{bindingID}", handlers.detach)
+			}
 			if quotaService != nil {
 				handlers := quotaHandlers{service: quotaService}
 				api.With(requireOrganizationPermission(logger, authorizer, "quotas.read")).Get("/organizations/{organizationID}/quotas", handlers.listOrganization)

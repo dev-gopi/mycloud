@@ -93,6 +93,97 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/iam/policies:
+    get:
+      tags: [IAM Policies]
+      summary: List custom organization and project IAM policies
+      description: Requires iam.policies.read. Policy documents are tenant-scoped and project policies cannot reference resources outside their project.
+      parameters: [{ $ref: '#/components/parameters/OrganizationID' }]
+      responses:
+        '200': { description: Policy list, content: { application/json: { schema: { $ref: '#/components/schemas/IAMPolicyPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [IAM Policies]
+      summary: Create a custom IAM policy
+      description: Requires iam.policies.manage. Actions must be exact permission keys; IAM administration actions cannot be delegated through custom policies.
+      parameters: [{ $ref: '#/components/parameters/OrganizationID' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateIAMPolicyInput' }
+      responses:
+        '201': { description: Created policy, content: { application/json: { schema: { $ref: '#/components/schemas/IAMPolicy' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: A policy with this name already exists }
+  /organizations/{organizationID}/iam/policies/{policyID}:
+    patch:
+      tags: [IAM Policies]
+      summary: Replace a custom IAM policy document
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/PolicyID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateIAMPolicyInput' }
+      responses:
+        '200': { description: Updated policy and incremented revision, content: { application/json: { schema: { $ref: '#/components/schemas/IAMPolicy' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [IAM Policies]
+      summary: Delete a custom IAM policy and its attachments
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/PolicyID' }
+      responses:
+        '204': { description: Policy deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/iam/policies/{policyID}/bindings:
+    get:
+      tags: [IAM Policies]
+      summary: List user and role attachments for a custom IAM policy
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/PolicyID' }
+      responses:
+        '200': { description: Policy attachments, content: { application/json: { schema: { $ref: '#/components/schemas/IAMPolicyBindingPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [IAM Policies]
+      summary: Attach a custom IAM policy to an organization user or scope-compatible role
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/PolicyID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachIAMPolicyInput' }
+      responses:
+        '201': { description: Policy attachment created, content: { application/json: { schema: { $ref: '#/components/schemas/IAMPolicyBinding' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Duplicate attachment or principal outside the policy scope }
+  /organizations/{organizationID}/iam/policies/bindings/{bindingID}:
+    delete:
+      tags: [IAM Policies]
+      summary: Detach a custom IAM policy
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/PolicyBindingID' }
+      responses:
+        '204': { description: Policy detached }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /organizations/{organizationID}/projects:
     get:
       tags: [Projects]
@@ -522,6 +613,8 @@ components:
     InvitationID: { name: invitationID, in: path, required: true, schema: { type: string, format: uuid } }
     ComputeHostID: { name: hostID, in: path, required: true, schema: { type: string, format: uuid } }
     MemberUserID: { name: memberUserID, in: path, required: true, schema: { type: string, format: uuid } }
+    PolicyID: { name: policyID, in: path, required: true, schema: { type: string, format: uuid } }
+    PolicyBindingID: { name: bindingID, in: path, required: true, schema: { type: string, format: uuid } }
     PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
     PageToken: { name: page_token, in: query, schema: { type: string, format: uuid } }
     AuditPageToken: { name: page_token, in: query, description: Opaque base64url keyset cursor; do not parse or modify, schema: { type: string, maxLength: 512 } }
@@ -681,6 +774,85 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
         next_page_token: { type: string, description: Opaque keyset cursor for the next page }
+    IAMPolicyStatement:
+      type: object
+      additionalProperties: false
+      required: [effect, actions, resources]
+      properties:
+        sid: { type: string, maxLength: 64, pattern: '^[A-Za-z][A-Za-z0-9_-]*$' }
+        effect: { type: string, enum: [Allow, Deny] }
+        actions: { type: array, minItems: 1, maxItems: 25, uniqueItems: true, items: { type: string, description: Exact permission-catalog key; wildcard actions are not supported } }
+        resources: { type: array, minItems: 1, maxItems: 25, uniqueItems: true, items: { type: string, description: Organization/project-scoped MyCloud resource ARN or trailing wildcard pattern } }
+    IAMPolicyDocument:
+      type: object
+      additionalProperties: false
+      required: [version, statements]
+      properties:
+        version: { type: string, enum: ['2026-12-07'] }
+        statements: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/IAMPolicyStatement' } }
+    CreateIAMPolicyInput:
+      type: object
+      additionalProperties: false
+      required: [scope_type, name, document]
+      properties:
+        scope_type: { type: string, enum: [organization, project] }
+        project_id: { type: string, format: uuid, description: Required for project-scoped policies; forbidden for organization policies }
+        name: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9 _.-]*$' }
+        description: { type: string, maxLength: 512 }
+        document: { $ref: '#/components/schemas/IAMPolicyDocument' }
+    UpdateIAMPolicyInput:
+      type: object
+      additionalProperties: false
+      required: [name, document]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9 _.-]*$' }
+        description: { type: string, maxLength: 512 }
+        document: { $ref: '#/components/schemas/IAMPolicyDocument' }
+    IAMPolicy:
+      type: object
+      required: [id, organization_id, scope_type, name, document, revision]
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        scope_type: { type: string, enum: [organization, project] }
+        name: { type: string }
+        description: { type: string }
+        document: { $ref: '#/components/schemas/IAMPolicyDocument' }
+        revision: { type: integer, minimum: 1 }
+        created_by_user_id: { type: string, format: uuid }
+        updated_by_user_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    IAMPolicyPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/IAMPolicy' } }
+    AttachIAMPolicyInput:
+      type: object
+      additionalProperties: false
+      required: [principal_type, principal_id]
+      properties:
+        principal_type: { type: string, enum: [user, role] }
+        principal_id: { type: string, format: uuid }
+    IAMPolicyBinding:
+      type: object
+      required: [id, organization_id, policy_id, scope_type, principal_type, principal_id]
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        policy_id: { type: string, format: uuid }
+        scope_type: { type: string, enum: [organization, project] }
+        principal_type: { type: string, enum: [user, role] }
+        principal_id: { type: string, format: uuid }
+        created_by_user_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    IAMPolicyBindingPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/IAMPolicyBinding' } }
     AcceptInvitationInput: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
     CreateInvitationInput: { type: object, required: [email, role_key], properties: { email: { type: string, format: email }, role_key: { type: string } } }
     RoleInput: { type: object, required: [role_key], properties: { role_key: { type: string } } }

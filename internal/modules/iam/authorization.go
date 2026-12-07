@@ -19,14 +19,16 @@ const (
 )
 
 var (
-	uuidPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	permissionPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$`)
+	uuidPattern               = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	permissionPattern         = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$`)
+	projectResourceARNPattern = regexp.MustCompile(`^mycloud:organization:[0-9a-fA-F-]{36}:project:[0-9a-fA-F-]{36}(:resource:[0-9a-fA-F-]{36})?$`)
 )
 
 type Scope struct {
 	Type           string
 	OrganizationID string
 	ProjectID      string
+	ResourceARN    string
 }
 
 type AuthorizationRequest struct {
@@ -59,12 +61,22 @@ func (r AuthorizationRequest) Validate() error {
 		if !isUUID(r.Scope.OrganizationID) || r.Scope.ProjectID != "" {
 			return fmt.Errorf("organization scope: %w", ErrInvalidRequest)
 		}
+		if r.Scope.ResourceARN != "" && strings.ToLower(r.Scope.ResourceARN) != CanonicalResourceARN(Scope{Type: ScopeOrganization, OrganizationID: r.Scope.OrganizationID}) {
+			return fmt.Errorf("organization resource ARN: %w", ErrInvalidRequest)
+		}
 	case ScopeProject:
 		if !isUUID(r.Scope.ProjectID) {
 			return fmt.Errorf("project scope: %w", ErrInvalidRequest)
 		}
 		if r.Scope.OrganizationID != "" && !isUUID(r.Scope.OrganizationID) {
 			return fmt.Errorf("project organization ID: %w", ErrInvalidRequest)
+		}
+		if r.Scope.ResourceARN != "" {
+			base := CanonicalResourceARN(Scope{Type: ScopeProject, OrganizationID: r.Scope.OrganizationID, ProjectID: r.Scope.ProjectID})
+			resourceARN := strings.ToLower(r.Scope.ResourceARN)
+			if r.Scope.OrganizationID == "" || !projectResourceARNPattern.MatchString(resourceARN) || (resourceARN != base && !strings.HasPrefix(resourceARN, base+":resource:")) {
+				return fmt.Errorf("project resource ARN: %w", ErrInvalidRequest)
+			}
 		}
 	default:
 		return fmt.Errorf("scope type: %w", ErrInvalidRequest)

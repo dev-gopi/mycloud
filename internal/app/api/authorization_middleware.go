@@ -44,6 +44,13 @@ func requireProjectPermission(logger *slog.Logger, authorizer iam.Authorizer, ac
 				writeError(w, http.StatusBadRequest, "invalid_organization_id", "organization_id must be a UUID")
 				return
 			}
+			resourceARN := ""
+			if tenancy.IsUUID(organizationID) {
+				resourceARN = "mycloud:organization:" + organizationID + ":project:" + projectID
+				if resourceID := chi.URLParam(r, "resourceID"); tenancy.IsUUID(resourceID) {
+					resourceARN += ":resource:" + resourceID
+				}
+			}
 			authorizeRequest(w, r, logger, authorizer, iam.AuthorizationRequest{
 				SubjectUserID: authenticatedUserID(r),
 				Action:        action,
@@ -51,6 +58,7 @@ func requireProjectPermission(logger *slog.Logger, authorizer iam.Authorizer, ac
 					Type:           iam.ScopeProject,
 					OrganizationID: organizationID,
 					ProjectID:      projectID,
+					ResourceARN:    resourceARN,
 				},
 			}, next)
 		})
@@ -99,6 +107,10 @@ func requireOrganizationPermissionOrPermission(
 					writeError(w, http.StatusServiceUnavailable, "authorization_unavailable", "Unable to evaluate authorization policy")
 					return
 				}
+				if decision.Reason == "explicit_policy_deny" {
+					writeError(w, http.StatusForbidden, "permission_denied", "An IAM policy explicitly denies this operation")
+					return
+				}
 				if decision.Allowed {
 					next.ServeHTTP(w, r)
 					return
@@ -141,12 +153,16 @@ func requireProjectOrOrganizationPermission(
 				return
 			}
 
+			resourceARN := "mycloud:organization:" + organizationID + ":project:" + projectID
+			if resourceID := chi.URLParam(r, "resourceID"); tenancy.IsUUID(resourceID) {
+				resourceARN += ":resource:" + resourceID
+			}
 			checks := []iam.AuthorizationRequest{
 				{
 					SubjectUserID: userID,
 					Action:        projectAction,
 					Scope: iam.Scope{
-						Type: iam.ScopeProject, OrganizationID: organizationID, ProjectID: projectID,
+						Type: iam.ScopeProject, OrganizationID: organizationID, ProjectID: projectID, ResourceARN: resourceARN,
 					},
 				},
 				{
@@ -168,6 +184,12 @@ func requireProjectOrOrganizationPermission(
 						)
 					}
 					writeError(w, http.StatusServiceUnavailable, "authorization_unavailable", "Unable to evaluate authorization policy")
+					return
+				}
+				// An explicit Deny always wins, even if a faulty/misconfigured
+				// authorizer accidentally marks the same decision as allowed.
+				if decision.Reason == "explicit_policy_deny" {
+					writeError(w, http.StatusForbidden, "permission_denied", "An IAM policy explicitly denies this operation")
 					return
 				}
 				if decision.Allowed {
@@ -205,7 +227,7 @@ func authorizeRequest(w http.ResponseWriter, r *http.Request, logger *slog.Logge
 		writeError(w, http.StatusServiceUnavailable, "authorization_unavailable", "Unable to evaluate authorization policy")
 		return
 	}
-	if !decision.Allowed {
+	if decision.Reason == "explicit_policy_deny" || !decision.Allowed {
 		writeError(w, http.StatusForbidden, "permission_denied", "You do not have permission to perform this operation")
 		return
 	}

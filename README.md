@@ -65,7 +65,7 @@ The repository contains tenant security, quota/reservation accounting, reservati
 
 ## Resource provisioning
 
-The platform includes durable asynchronous provisioning and deletion jobs, a libvirt provider adapter and separately deployed mTLS host agent, host registration with capacity telemetry and opt-in dynamic placement, project IAM APIs and console workflows, an organization audit-history API and UI, a protected root-user model, and organization/project IAM workflows. See [the project IAM guide](docs/iam/project-membership-management.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
+The platform includes durable asynchronous provisioning and deletion jobs, a libvirt provider adapter and separately deployed mTLS host agent, host registration with capacity telemetry and opt-in dynamic placement, project IAM APIs and console workflows, an organization audit-history API and UI, a protected root-user model, organization/project IAM workflows, and tenant-scoped custom IAM policy documents and bindings with explicit-deny precedence. See [the project IAM guide](docs/iam/project-membership-management.md), [the custom IAM policies guide](docs/iam/custom-policies.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
 
 ## Local browser console
 

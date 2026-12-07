@@ -15,13 +15,17 @@ import (
 )
 
 type fakeIAMAuthorizer struct {
-	decision iam.Decision
-	err      error
-	requests []iam.AuthorizationRequest
+	decision  iam.Decision
+	decisions []iam.Decision
+	err       error
+	requests  []iam.AuthorizationRequest
 }
 
 func (f *fakeIAMAuthorizer) Authorize(_ context.Context, request iam.AuthorizationRequest) (iam.Decision, error) {
 	f.requests = append(f.requests, request)
+	if len(f.decisions) >= len(f.requests) {
+		return f.decisions[len(f.requests)-1], f.err
+	}
 	return f.decision, f.err
 }
 
@@ -156,5 +160,31 @@ func TestProjectPermissionMiddlewareIncludesOrganizationScope(t *testing.T) {
 	got := authorizer.requests[0]
 	if got.Scope.OrganizationID != organizationID || got.Scope.ProjectID != projectID || got.Action != "quotas.read" {
 		t.Fatalf("authorization scope = %+v, want organization=%s project=%s action=quotas.read", got.Scope, organizationID, projectID)
+	}
+}
+
+func TestOrganizationPermissionFallbackCannotBypassExplicitDeny(t *testing.T) {
+	organizationID := "292906f7-d3f4-4a29-88a2-702663486162"
+	user := identity.User{ID: testUserID, Status: "active"}
+	authorizer := &fakeIAMAuthorizer{decisions: []iam.Decision{
+		{Allowed: false, Reason: "explicit_policy_deny"},
+		{Allowed: true, Reason: "matched_role_permission"},
+	}}
+	handler := requireOrganizationPermissionOrPermission(testAuthorizationLogger(), authorizer, "usage.read", "quotas.manage")(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }),
+	)
+	req := httptest.NewRequest(http.MethodGet, "/organizations/"+organizationID+"/usage", nil)
+	routeCtx := chi.NewRouteContext()
+	routeCtx.URLParams.Add("organizationID", organizationID)
+	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx)
+	req = req.WithContext(identity.WithAuthenticatedUser(ctx, user))
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d; body=%s", res.Code, http.StatusForbidden, res.Body.String())
+	}
+	if len(authorizer.requests) != 1 {
+		t.Fatalf("authorization checks = %d, want 1; explicit Deny must stop fallback", len(authorizer.requests))
 	}
 }
