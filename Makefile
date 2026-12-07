@@ -10,7 +10,7 @@ MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
         run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent test-compute-integration clean-dev
+        dev-up dev-down dev-status dev-logs redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent test-compute-integration clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -58,6 +58,18 @@ mail-logs: ## Follow Mailpit logs
 
 run-api: env ## Run the Go API locally
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/api
+
+dev-up: ## Start the full local MyCloud console, API and required workers
+	./scripts/mycloud-dev.sh up
+
+dev-down: ## Stop local MyCloud processes and dependencies (preserves volumes)
+	./scripts/mycloud-dev.sh down
+
+dev-status: ## Show local MyCloud process and dependency status
+	./scripts/mycloud-dev.sh status
+
+dev-logs: ## Follow local MyCloud Go process logs
+	./scripts/mycloud-dev.sh logs
 
 run-quota-expiry-worker: env ## Run the quota reservation expiry worker
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/worker/quota-expiry

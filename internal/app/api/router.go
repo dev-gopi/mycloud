@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	apiopenapi "github.com/dev-gopi/mycloud/api/openapi"
+	"github.com/dev-gopi/mycloud/internal/app/console"
 	"github.com/dev-gopi/mycloud/internal/modules/compute"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
@@ -116,6 +117,14 @@ func newRouter(
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
+
+	// The browser console is embedded into the API binary so a single local
+	// origin serves the dashboard, OIDC callback and REST API.
+	r.Get("/", console.IndexHandler())
+	r.Get("/auth/callback", console.IndexHandler())
+	r.Get("/invitations/accept", console.IndexHandler())
+	r.Get("/console-config.json", console.ConfigHandler())
+	r.Handle("/assets/*", console.AssetsHandler())
 
 	r.Get("/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")

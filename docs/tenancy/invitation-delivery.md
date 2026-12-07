@@ -53,7 +53,7 @@ The worker currently supports one active invitation-encryption key ID. A key-ID 
 
 Mailpit captures mail locally; it does not send it to the public internet.
 
-1. Add the invitee as a separate enabled Keycloak user and mark the email verified for local testing.
+1. For a browser end-to-end test, create a pending invitation from the MyCloud Console and let the invitee self-register or sign in using the invited email. The smoke-test helper below remains useful when exercising the API independently.
 2. Verify the Keycloak `mycloud-web` client still allows the local callback URI `http://127.0.0.1:8765/callback` and Web Origin `http://127.0.0.1:8765` configured for the earlier OIDC smoke test.
 3. Start the API and create a pending invitation without revoking it:
 
@@ -76,7 +76,7 @@ Mailpit captures mail locally; it does not send it to the public internet.
    make run-outbox-worker
    ```
 
-6. Open the invitation email in Mailpit. The token is placed in the URL fragment (`#token=...`), not the query string. Copy only the token value after `#token=`. URL fragments are not sent to the web server in HTTP requests or `Referer` headers. The eventual frontend acceptance page must read the fragment, remove it from browser history, and POST the token in the authenticated request body.
+6. Open the invitation email in Mailpit. The token is placed in the URL fragment (`#token=...`), not the query string. Copy only the token value after `#token=`. URL fragments are not sent to the web server in HTTP requests or `Referer` headers. The embedded MyCloud Console now reads the fragment, removes it from browser history, preserves the token only in the current browser tab across sign-in, and POSTs it in the authenticated request body after the invitee signs in.
 7. Run the local acceptance helper. It prompts for the token without echoing it, then launches a fresh Keycloak login (`prompt=login`) so the invitee can sign in with the matching verified email:
 
    ```bash
@@ -90,7 +90,7 @@ The helper never prints the invitation token, authorization code, or access toke
 
 Local development defaults:
 
-- `PUBLIC_APP_URL=http://127.0.0.1:5173`
+- `PUBLIC_APP_URL=http://127.0.0.1:8080`
 - `SMTP_ADDR=127.0.0.1:1025`
 - `SMTP_FROM=no-reply@mycloud.local`
 - `SMTP_ALLOW_INSECURE=true`
@@ -143,7 +143,7 @@ Do not select or print `secret_ciphertext`, invitation tokens, access tokens, or
 
 ## Out of scope
 
-- A production frontend acceptance page (the email link format is prepared for it).
+- Production deployment of the browser acceptance console; the embedded console is for local development and must undergo a production security and deployment review.
 - Production email provider deliverability, SPF/DKIM/DMARC and bounce processing.
 - Multi-key encryption keyring/KMS rotation.
 - Exactly-once SMTP delivery (SMTP cannot provide it with this database pattern).

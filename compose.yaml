@@ -129,7 +129,9 @@ services:
     image: quay.io/keycloak/keycloak:26.8.2
     profiles: ["identity"]
     restart: unless-stopped
-    command: ["start-dev"]
+    command: ["start-dev", "--import-realm"]
+    volumes:
+      - ./deploy/keycloak/realm-mycloud.json:/opt/keycloak/data/import/realm-mycloud.json:ro
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak

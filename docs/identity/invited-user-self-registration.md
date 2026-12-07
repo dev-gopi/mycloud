@@ -63,19 +63,19 @@ This plaintext SMTP configuration is only for local development on the private C
 
 ## Browser client redirect configuration
 
-For the local membership smoke test, add this callback to **Clients → mycloud-web → Valid redirect URIs**:
+For the browser console, add this callback to **Clients → mycloud-web → Valid redirect URIs**:
 
 ```text
-http://127.0.0.1:8766/callback
+http://127.0.0.1:8080/auth/callback
 ```
 
 Add this to **Web origins**:
 
 ```text
-http://127.0.0.1:8766
+http://127.0.0.1:8080
 ```
 
-Keep the existing callback at port `8765` for the invitation smoke tests.
+The older CLI smoke tests still use their own callbacks on ports `8765` and `8766`; keep those entries too when you use those scripts.
 
 ## Test a recipient who does not yet exist in Keycloak
 
@@ -107,7 +107,7 @@ Use a fresh test email address that is not already a Keycloak user.
 8. Open the Keycloak verification email in Mailpit and complete verification. Follow the prompts to set the account password, then finish sign-in if Keycloak asks.
 9. The callback helper exchanges the authorization code and posts the invitation token to MyCloud. The verified-email comparison must succeed before membership is created.
 
-The helper still asks the operator to paste the invitation token because the customer-facing web acceptance page is not implemented yet. The user account itself is self-registered; the operator does not create the account in the Keycloak Admin Console.
+The CLI helper can still be used for integration testing. In normal browser use, the embedded MyCloud Console reads the invitation token from the URL fragment, removes it from browser history, authenticates the invitee through Keycloak, and submits the token to the acceptance API. The user account is self-registered; the organization owner does not create an invitee password or provision the invitee in the Keycloak Admin Console.
 
 ## Security notes
 
@@ -120,4 +120,4 @@ The helper still asks the operator to paste the invitation token because the cus
 
 ## Current scope boundary
 
-This document configures the existing Keycloak realm for self-registration and email verification. It does not add a production web frontend. The invitation acceptance page that reads `#token=` from the fragment, removes it from browser history, handles login/registration and submits the token is a future frontend milestone.
+The embedded MyCloud Console implements the local browser sign-in/registration and invitation acceptance flow. It uses Authorization Code with PKCE (S256), validates the returned ID token using Keycloak's published signing keys, keeps the short-lived access token in tab-scoped session storage, and does not store a refresh token. This is a local development console; review deployment origins, HTTPS, token/session policy, abuse controls and operational security before exposing it publicly.

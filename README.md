@@ -66,3 +66,16 @@ The repository contains tenant security, quota/reservation accounting, reservati
 ## Resource provisioning
 
 Phase 1.9 adds durable asynchronous provisioning and deletion jobs. Phase 2.0 adds the libvirt provider adapter and separately deployed mTLS host agent. Phase 2.1 adds host registration, capacity telemetry and opt-in dynamic placement. See [PHASE_1_9.md](PHASE_1_9.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
+
+## Local browser console
+
+The AWS-inspired vanilla JavaScript console is embedded into the Go API and served on the same origin. For the complete local flow (Keycloak registration, organization/project setup, IAM invitations, compute host registration, resource provisioning and usage views), see [the local console guide](docs/console/local-console.md).
+
+```bash
+./scripts/mycloud-dev.sh up       # start infrastructure, migrations, API and required workers
+./scripts/mycloud-dev.sh status
+./scripts/mycloud-dev.sh logs
+./scripts/mycloud-dev.sh down     # stops services; preserves named volumes
+```
+
+Open `http://127.0.0.1:8080/`. The default local Keycloak realm import enables self-registration and email verification; Mailpit is available at `http://127.0.0.1:8025/`.

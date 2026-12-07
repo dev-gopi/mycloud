@@ -6,6 +6,7 @@
 # Go
 /bin/
 /dist/
+.dev/
 /coverage.out
 *.test
 

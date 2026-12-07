@@ -29,7 +29,7 @@ func LoadRuntimeConfig(appEnv string) (RuntimeConfig, error) {
 		return RuntimeConfig{}, fmt.Errorf("non-development environments must require SMTP STARTTLS and disallow insecure SMTP")
 	}
 
-	publicURL := stringEnv("PUBLIC_APP_URL", "http://127.0.0.1:5173")
+	publicURL := stringEnv("PUBLIC_APP_URL", "http://127.0.0.1:8080")
 	parsedURL, err := url.Parse(publicURL)
 	if err != nil || !parsedURL.IsAbs() || parsedURL.Host == "" || parsedURL.User != nil || parsedURL.RawQuery != "" || parsedURL.Fragment != "" {
 		return RuntimeConfig{}, fmt.Errorf("PUBLIC_APP_URL must be an absolute base URL without query or fragment")

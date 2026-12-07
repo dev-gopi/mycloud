@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +46,35 @@ func TestOpenAPIRoute(t *testing.T) {
 	}
 	if body := res.Body.String(); len(body) < 7 || body[:7] != "openapi" {
 		t.Fatalf("OpenAPI document was not served")
+	}
+}
+
+func TestEmbeddedConsoleRoutes(t *testing.T) {
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test", nil, nil, nil, nil, nil, nil)
+
+	for _, test := range []struct {
+		path        string
+		contentType string
+		contains    string
+	}{
+		{path: "/", contentType: "text/html; charset=utf-8", contains: "MyCloud Console"},
+		{path: "/auth/callback", contentType: "text/html; charset=utf-8", contains: "/assets/console.js"},
+		{path: "/assets/console.js", contentType: "text/javascript; charset=utf-8", contains: "authorization_endpoint"},
+		{path: "/console-config.json", contentType: "application/json; charset=utf-8", contains: "mycloud-web"},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, test.path, nil)
+			res := httptest.NewRecorder()
+			router.ServeHTTP(res, req)
+			if res.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want %d; body=%s", test.path, res.Code, http.StatusOK, res.Body.String())
+			}
+			if got := res.Header().Get("Content-Type"); !strings.HasPrefix(got, test.contentType) {
+				t.Fatalf("GET %s content type = %q, want prefix %q", test.path, got, test.contentType)
+			}
+			if !strings.Contains(res.Body.String(), test.contains) {
+				t.Fatalf("GET %s body does not contain %q", test.path, test.contains)
+			}
+		})
 	}
 }
