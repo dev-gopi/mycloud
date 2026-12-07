@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/dev-gopi/mycloud/internal/modules/provisioning/contract"
 )
 
 type fakeStore struct {
@@ -100,5 +102,64 @@ func TestWorkerProcessesDeleteOperation(t *testing.T) {
 	processed, err := worker.ProcessBatch(context.Background())
 	if err != nil || processed != 1 || store.calls != 1 || store.err != nil {
 		t.Fatalf("processed=%d calls=%d err=%v finishErr=%v", processed, store.calls, err, store.err)
+	}
+}
+
+type placementFakeStore struct {
+	fakeStore
+	placement    *contract.Placement
+	placementErr error
+	resolveCalls int
+}
+
+func (f *placementFakeStore) ResolvePlacement(_ context.Context, _ Job, _ string) (*contract.Placement, error) {
+	f.resolveCalls++
+	return f.placement, f.placementErr
+}
+
+type placementRecorderProvider struct{ seen *contract.Placement }
+
+func (p *placementRecorderProvider) Provision(_ context.Context, job Job) (Result, error) {
+	p.seen = job.Placement
+	return Result{ExternalResourceID: "libvirt://mc-44444444444444444444444444444444"}, nil
+}
+func (p *placementRecorderProvider) Delete(context.Context, Job) error { return nil }
+
+func TestWorkerResolvesAndPassesComputePlacement(t *testing.T) {
+	job := validJob()
+	job.Payload.Provider = "libvirt"
+	job.Payload.Region = "local-1"
+	placement := &contract.Placement{HostID: "55555555-5555-4555-8555-555555555555", Region: "local-1", AgentURL: "https://host.internal:9443", ServerName: "host.internal"}
+	store := &placementFakeStore{fakeStore: fakeStore{jobs: []Job{job}, status: "succeeded"}, placement: placement}
+	provider := &placementRecorderProvider{}
+	registry := NewRegistry()
+	if err := registry.Register("libvirt", provider); err != nil {
+		t.Fatal(err)
+	}
+	worker, err := NewWorker(store, registry, nil, Config{WorkerID: "worker-1", PollInterval: time.Second, LeaseDuration: time.Minute, RetryBase: time.Second, RetryMaximum: time.Minute, BatchSize: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	processed, err := worker.ProcessBatch(context.Background())
+	if err != nil || processed != 1 {
+		t.Fatalf("processed=%d err=%v", processed, err)
+	}
+	if store.resolveCalls != 1 || provider.seen == nil || provider.seen.HostID != placement.HostID {
+		t.Fatalf("placement was not passed to provider: store=%d placement=%+v", store.resolveCalls, provider.seen)
+	}
+}
+
+func TestWorkerRetriesWhenNoComputeCapacity(t *testing.T) {
+	job := validJob()
+	job.Payload.Provider = "libvirt"
+	store := &placementFakeStore{fakeStore: fakeStore{jobs: []Job{job}, status: "retrying"}, placementErr: ErrNoCapacity}
+	registry := NewRegistry()
+	_ = registry.Register("libvirt", &placementRecorderProvider{})
+	worker, _ := NewWorker(store, registry, nil, Config{WorkerID: "worker-1", PollInterval: time.Second, LeaseDuration: time.Minute, RetryBase: time.Second, RetryMaximum: time.Minute, BatchSize: 5})
+	if _, err := worker.ProcessBatch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if store.calls != 1 || !store.retry || !errors.Is(store.err, ErrNoCapacity) {
+		t.Fatalf("no-capacity error was not scheduled for retry: calls=%d retry=%v err=%v", store.calls, store.retry, store.err)
 	}
 }

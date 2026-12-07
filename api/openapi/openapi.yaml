@@ -244,13 +244,80 @@ paths:
       responses:
         '200': { description: Resource lifecycle history }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/compute/hosts:
+    get:
+      tags: [Compute]
+      summary: List organization compute hosts and latest capacity
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      responses:
+        '200': { description: Compute host list, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ComputeHost' } } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Compute]
+      summary: Register a compute host
+      description: Returns a random enrollment token once. Store it securely on the host; only its SHA-256 digest is persisted.
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterComputeHostInput' }
+      responses:
+        '201': { description: Registered host and one-time enrollment token, content: { application/json: { schema: { $ref: '#/components/schemas/ComputeHostRegistration' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Host name already exists }
+  /organizations/{organizationID}/compute/hosts/{hostID}:
+    get:
+      tags: [Compute]
+      summary: Get a compute host and its latest capacity report
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { name: hostID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Compute host, content: { application/json: { schema: { $ref: '#/components/schemas/ComputeHost' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/compute/hosts/{hostID}/status:
+    patch:
+      tags: [Compute]
+      summary: Drain, disable or re-enable a compute host
+      description: Draining and disabled hosts are excluded from new placements. Existing resource reservations remain sticky for retry and deletion.
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { name: hostID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComputeHostStatusInput' }
+      responses:
+        '200': { description: Updated host, content: { application/json: { schema: { $ref: '#/components/schemas/ComputeHost' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /internal/compute/hosts/{hostID}/heartbeat:
+    post:
+      tags: [Compute]
+      summary: Report authenticated host capacity
+      description: Uses the host-specific one-time enrollment credential over HTTPS. Host records transition online after a valid heartbeat.
+      security:
+        - hostEnrollment: []
+      parameters: [ { name: hostID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComputeCapacity' }
+      responses:
+        '204': { description: Heartbeat accepted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    hostEnrollment: { type: http, scheme: bearer, description: One-time 256-bit host enrollment token; send only over HTTPS }
   parameters:
     OrganizationID: { name: organizationID, in: path, required: true, schema: { type: string, format: uuid } }
     ProjectID: { name: projectID, in: path, required: true, schema: { type: string, format: uuid } }
     InvitationID: { name: invitationID, in: path, required: true, schema: { type: string, format: uuid } }
+    ComputeHostID: { name: hostID, in: path, required: true, schema: { type: string, format: uuid } }
     MemberUserID: { name: memberUserID, in: path, required: true, schema: { type: string, format: uuid } }
     PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
     PageToken: { name: page_token, in: query, schema: { type: string, format: uuid } }
@@ -260,6 +327,52 @@ components:
     Forbidden: { description: Insufficient permission, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     NotFound: { description: Resource not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
+    RegisterComputeHostInput:
+      type: object
+      additionalProperties: false
+      required: [name, region, agent_url, server_name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 63, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$' }
+        region: { type: string, minLength: 1, maxLength: 64 }
+        agent_url: { type: string, format: uri, pattern: '^https://' }
+        server_name: { type: string, minLength: 1, maxLength: 253, description: DNS SAN used for TLS verification }
+    ComputeCapacity:
+      type: object
+      required: [total_vcpus, available_vcpus, total_memory_mib, available_memory_mib, total_disk_gib, available_disk_gib]
+      properties:
+        total_vcpus: { type: integer, minimum: 1, maximum: 4096 }
+        available_vcpus: { type: integer, minimum: 0, maximum: 4096 }
+        total_memory_mib: { type: integer, minimum: 256 }
+        available_memory_mib: { type: integer, minimum: 0 }
+        total_disk_gib: { type: integer, minimum: 1 }
+        available_disk_gib: { type: integer, minimum: 0 }
+        reported_at: { type: string, format: date-time, readOnly: true }
+    ComputeHost:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        region: { type: string }
+        agent_url: { type: string, format: uri }
+        server_name: { type: string }
+        status: { type: string, enum: [pending, online, offline, draining, disabled] }
+        last_heartbeat_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        capacity: { allOf: [{ $ref: '#/components/schemas/ComputeCapacity' }], nullable: true }
+    ComputeHostRegistration:
+      type: object
+      required: [host, enrollment_token]
+      properties:
+        host: { $ref: '#/components/schemas/ComputeHost' }
+        enrollment_token: { type: string, minLength: 40, maxLength: 64, writeOnly: true, description: Returned only during registration; persist securely on the host }
+    ComputeHostStatusInput:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [online, draining, disabled] }
     Status: { type: object, required: [status, timestamp], properties: { status: { type: string }, service: { type: string }, version: { type: string }, timestamp: { type: string, format: date-time } } }
     Error: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } } }
     CreateInventoryResourceInput:

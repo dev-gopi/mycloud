@@ -10,7 +10,7 @@ MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
         run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent clean-dev
+        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent test-compute-integration clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -116,6 +116,9 @@ test-metering-integration: env ## Run PostgreSQL usage metering integration test
 
 test-inventory-integration: env ## Run PostgreSQL inventory lifecycle, audit and RLS integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/inventory -run '^TestInventoryLifecycleRLSAndAuditIntegration$$'
+
+test-compute-integration: env ## Run host registration, heartbeat and concurrent placement integration tests
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/compute -run '^TestComputePlacementCapacityReservationIntegration$$'
 
 race: ## Run tests with the race detector
 	$(GO) test -race ./...

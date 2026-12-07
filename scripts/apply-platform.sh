@@ -25,7 +25,7 @@ set +a
 : "${MYCLOUD_QUOTA_WORKER_DB_PASSWORD:?MYCLOUD_QUOTA_WORKER_DB_PASSWORD is required in .env}"
 : "${MYCLOUD_MIGRATOR_DB_PASSWORD:?MYCLOUD_MIGRATOR_DB_PASSWORD is required in .env}"
 
-printf '\n[1/9] Starting PostgreSQL, Redis and RabbitMQ...\n'
+printf '\n[1/10] Starting PostgreSQL, Redis and RabbitMQ...\n'
 docker compose up -d postgres redis rabbitmq
 ready=0
 for attempt in $(seq 1 60); do
@@ -40,35 +40,38 @@ if [[ "$ready" != "1" ]]; then
     exit 1
 fi
 
-printf '\n[2/9] Bootstrapping least-privilege database roles...\n'
+printf '\n[2/10] Bootstrapping least-privilege database roles...\n'
 ./scripts/bootstrap-db-roles.sh
 
-printf '\n[3/9] Applying outstanding database migrations...\n'
+printf '\n[3/10] Applying outstanding database migrations...\n'
 make migrate-up
 
-printf '\n[4/9] Reapplying ownership and runtime grants...\n'
+printf '\n[4/10] Reapplying ownership and runtime grants...\n'
 ./scripts/transfer-db-ownership.sh
 
-printf '\n[5/9] Formatting and unit tests...\n'
+printf '\n[5/10] Formatting and unit tests...\n'
 make fmt
 make test
 
-printf '\n[6/9] Static analysis and race tests...\n'
+printf '\n[6/10] Static analysis and race tests...\n'
 make vet
 go test -race ./...
 
-printf '\n[7/9] Database integration tests...\n'
+printf '\n[7/10] Database integration tests...\n'
 make test-integration
 
-printf '\n[8/9] RLS, quota concurrency, metering, inventory and worker tests...\n'
+printf '\n[8/10] RLS, quota concurrency, metering, inventory, worker and compute tests...\n'
 make test-rls
 make test-quota-expiry-worker
 make test-provisioning
+make test-compute-integration
 
-printf '\n[9/9] Building API/worker images and checking migration status...\n'
+printf '\n[9/10] Building API/worker images and checking migration status...\n'
 make build-api-image
 make build-quota-expiry-worker-image
 make build-provisioning-worker-image
+make build-host-agent
 make migrate-status
 
+printf '\n[10/10] Compute host scheduling migration and checks included.\n'
 printf '\nPlatform apply and verification completed successfully.\n'

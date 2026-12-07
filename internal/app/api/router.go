@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	apiopenapi "github.com/dev-gopi/mycloud/api/openapi"
+	"github.com/dev-gopi/mycloud/internal/modules/compute"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
 	"github.com/dev-gopi/mycloud/internal/modules/inventory"
@@ -48,7 +49,7 @@ func NewRouter(
 		quotaService = quotaServices[0]
 	}
 	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, nil, nil)
+		membershipService, authorizer, quotaService, nil, nil, nil)
 }
 
 // NewRouterWithMetering wires the Phase 1.7 metering application while keeping
@@ -67,7 +68,7 @@ func NewRouterWithMetering(
 	meteringService metering.Application,
 ) http.Handler {
 	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, meteringService, nil)
+		membershipService, authorizer, quotaService, meteringService, nil, nil)
 }
 
 // NewRouterWithInventory wires the Phase 1.8 inventory application.
@@ -79,7 +80,21 @@ func NewRouterWithInventory(
 	meteringService metering.Application, inventoryService inventory.Application,
 ) http.Handler {
 	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, meteringService, inventoryService)
+		membershipService, authorizer, quotaService, meteringService, inventoryService, nil)
+}
+
+// NewRouterWithCompute wires Phase 2.1 compute host management and the
+// host-agent heartbeat endpoint while preserving the earlier constructors.
+func NewRouterWithCompute(
+	logger *slog.Logger, db readinessChecker, version string, verifier authn.TokenVerifier,
+	users identity.UserSynchronizer, tenancyService tenancy.Service,
+	invitationService tenancy.InvitationApplication, membershipService tenancy.MembershipApplication,
+	authorizer iam.Authorizer, quotaService quotas.Application,
+	meteringService metering.Application, inventoryService inventory.Application,
+	computeService compute.Application,
+) http.Handler {
+	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
+		membershipService, authorizer, quotaService, meteringService, inventoryService, computeService)
 }
 
 func newRouter(
@@ -95,6 +110,7 @@ func newRouter(
 	quotaService quotas.Application,
 	meteringService metering.Application,
 	inventoryService inventory.Application,
+	computeService compute.Application,
 ) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -135,6 +151,11 @@ func newRouter(
 	}
 	r.Get("/api/v1", apiInfo)
 	r.Get("/api/v1/", apiInfo)
+
+	if computeService != nil {
+		internalHandlers := computeInternalHandlers{service: computeService}
+		r.Post("/api/v1/internal/compute/hosts/{hostID}/heartbeat", internalHandlers.heartbeat)
+	}
 
 	if verifier != nil && users != nil {
 		r.Route("/api/v1", func(api chi.Router) {
@@ -200,6 +221,14 @@ func newRouter(
 				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base+"/{resourceID}", handlers.get)
 				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.manage")).Post(base+"/{resourceID}/transitions", handlers.transition)
 				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base+"/{resourceID}/events", handlers.events)
+			}
+			if computeService != nil {
+				handlers := computeHandlers{service: computeService}
+				base := "/organizations/{organizationID}/compute/hosts"
+				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.manage")).Post(base, handlers.register)
+				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.read")).Get(base, handlers.list)
+				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.read")).Get(base+"/{hostID}", handlers.get)
+				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.manage")).Patch(base+"/{hostID}/status", handlers.setStatus)
 			}
 		})
 	}

@@ -187,3 +187,10 @@ The integration test creates and then deletes a test domain. Run it only on a de
 - No tenant-provided string is passed to a shell; subprocesses use `exec.CommandContext` with explicit arguments.
 - Use firewall rules to allow port 9443 only from provisioning-worker nodes. Rotate/revoke client certificates when workers are decommissioned.
 - Provider errors are divided into permanent validation/contract errors (HTTP 422) and retryable operation errors (HTTP 503). The existing worker applies bounded backoff and dead-letter policy.
+
+## Phase 2.1 — host registration and placement
+
+Phase 2.1 adds an organization-owned host registry and a periodic capacity reporter. The host-agent service can report to the control plane when `HOST_AGENT_CONTROL_PLANE_URL`, `HOST_AGENT_ID`, and `HOST_AGENT_ENROLLMENT_TOKEN` are configured together. The one-time token is issued by the organization host-registration API; the database stores only its SHA-256 digest. See the [host registration and placement guide](../compute/host-registration-and-placement.md) for registration, heartbeat, capacity headroom, dynamic worker configuration, and rollback constraints.
+
+Dynamic placement is opt-in with `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true`. Keep the Phase 2.0 static endpoint, region, CA and worker client certificate configured as a legacy deletion fallback for resources created before placement reservations existed. A host is eligible only when it is online, has a heartbeat and capacity snapshot no older than 90 seconds, belongs to the resource organization, and matches the requested region. Hosts are organization-dedicated in this phase; no cross-tenant shared host pool or automatic VM failover is implemented.
+

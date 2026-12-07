@@ -9,7 +9,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 - Organization/project resource quotas, reservation-backed admission accounting, idempotency, and bounded expiry through a dedicated worker role.
 - Project-scoped resource inventory with idempotent registration, quota-backed lifecycle transitions, and append-only audit history.
 - Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, and project quota reconciliation.
-- Durable provisioning/deletion jobs, a region-bound libvirt provider adapter, and an mTLS host agent that executes a constrained KVM/QEMU compute contract.
+- Durable provisioning/deletion jobs, an mTLS libvirt host agent, organization-owned compute host registration, capacity heartbeats, durable capacity reservations, and deterministic host placement.
 
 ## Local prerequisites
 
@@ -41,6 +41,7 @@ make test-quota-integration
 make test-metering-integration
 make test-inventory-integration
 make test-host-agent
+make test-compute-integration
 make build-host-agent
 make build-provisioning-worker-image
 make migrate-status
@@ -60,8 +61,8 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 
 ## Status
 
-The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, durable resource provisioning jobs, and an initial single-region libvirt host-agent integration. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The Phase 2.0 adapter supports a constrained KVM/QEMU VM contract on a preconfigured Linux host; it is not yet a multi-host scheduler, does not enroll hosts dynamically, and does not provide production billing/pricing or authenticated host telemetry ingestion. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
+The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, durable resource provisioning jobs, and a KVM/libvirt host-management foundation. Phase 2.1 adds organization-dedicated host registration, one-time enrollment credentials, authenticated capacity heartbeats, per-resource capacity reservations, and deterministic placement within an exact region. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The initial scheduler does not share hosts across organizations, distribute images, migrate VMs, or automatically fail over ambiguous operations. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
 
 ## Resource provisioning
 
-Phase 1.9 adds durable asynchronous provisioning and deletion jobs. Phase 2.0 adds a single-region libvirt provider adapter and separately deployed mTLS host agent. See [PHASE_1_9.md](PHASE_1_9.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), and [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md).
+Phase 1.9 adds durable asynchronous provisioning and deletion jobs. Phase 2.0 adds the libvirt provider adapter and separately deployed mTLS host agent. Phase 2.1 adds host registration, capacity telemetry and opt-in dynamic placement. See [PHASE_1_9.md](PHASE_1_9.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).

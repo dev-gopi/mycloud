@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dev-gopi/mycloud/internal/modules/provisioning/contract"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -79,3 +80,46 @@ func maxInt(a, b int) int {
 	}
 	return b
 }
+
+// ResolvePlacement reserves capacity before the provider call. The database
+// function is serialized on the selected host row and returns the same host
+// for all retries and for the corresponding delete operation.
+func (s *PostgresStore) ResolvePlacement(ctx context.Context, job Job, workerID string) (*contract.Placement, error) {
+	if s == nil || s.db == nil {
+		return nil, ErrNotConfigured
+	}
+	if job.Payload.Provider != "libvirt" {
+		return nil, nil
+	}
+	var vcpus int
+	var memoryMiB, diskGiB int64
+	if job.Operation == "provision" {
+		var metadata struct {
+			Compute struct {
+				VCPUs     int   `json:"vcpus"`
+				MemoryMiB int64 `json:"memory_mib"`
+				DiskGiB   int64 `json:"disk_gib"`
+			} `json:"compute"`
+		}
+		if err := json.Unmarshal(job.Payload.Metadata, &metadata); err != nil || metadata.Compute.VCPUs < 1 || metadata.Compute.MemoryMiB < 1 || metadata.Compute.DiskGiB < 1 {
+			return nil, PermanentError{Err: fmt.Errorf("compute metadata does not contain valid vcpus, memory_mib and disk_gib requirements")}
+		}
+		vcpus, memoryMiB, diskGiB = metadata.Compute.VCPUs, metadata.Compute.MemoryMiB, metadata.Compute.DiskGiB
+	}
+	var found, capacityAvailable bool
+	var placement contract.Placement
+	err := s.db.QueryRow(ctx, `SELECT placement_found,capacity_available,COALESCE(host_id::text,''),COALESCE(region,''),COALESCE(agent_url,''),COALESCE(agent_server_name,'') FROM compute.resolve_provisioning_placement($1::uuid,$2,$3,$4,$5)`, job.ID, workerID, vcpus, memoryMiB, diskGiB).
+		Scan(&found, &capacityAvailable, &placement.HostID, &placement.Region, &placement.AgentURL, &placement.ServerName)
+	if err != nil {
+		return nil, fmt.Errorf("resolve compute placement for job %s: %w", job.ID, err)
+	}
+	if !found {
+		if job.Operation == "provision" && !capacityAvailable {
+			return nil, ErrNoCapacity
+		}
+		return nil, nil
+	}
+	return &placement, nil
+}
+
+var _ PlacementResolver = (*PostgresStore)(nil)

@@ -67,15 +67,27 @@ func main() {
 		logger.Error("no_provisioning_provider_adapters_registered", slog.String("hint", "register a real provider adapter or enable the development-only mock adapter"))
 		os.Exit(1)
 	}
-	worker, err := provisioning.NewWorker(provisioning.NewPostgresStore(pool), registry, logger, workerConfig)
+	var workerStore provisioning.Store = provisioning.NewPostgresStore(pool)
+	if !libvirtConfig.DynamicPlacement {
+		// Embedding only the Store interface deliberately hides ResolvePlacement,
+		// preserving Phase 2.0 single-agent behavior until scheduling is enabled.
+		workerStore = storeWithoutPlacement{Store: workerStore}
+	}
+	worker, err := provisioning.NewWorker(workerStore, registry, logger, workerConfig)
 	if err != nil {
 		logger.Error("provisioning_worker_initialization_failed", slog.Any("error", err))
 		os.Exit(1)
 	}
-	logger.Info("provisioning_worker_started", slog.String("version", version), slog.String("worker_id", workerConfig.WorkerID), slog.Bool("mock_provider_enabled", enableMock), slog.Bool("libvirt_provider_enabled", libvirtConfig.Enabled))
+	logger.Info("provisioning_worker_started", slog.String("version", version), slog.String("worker_id", workerConfig.WorkerID), slog.Bool("mock_provider_enabled", enableMock), slog.Bool("libvirt_provider_enabled", libvirtConfig.Enabled), slog.Bool("libvirt_dynamic_placement_enabled", libvirtConfig.DynamicPlacement))
 	if err := worker.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("provisioning_worker_stopped_with_error", slog.Any("error", err))
 		os.Exit(1)
 	}
 	logger.Info("provisioning_worker_stopped")
+}
+
+// storeWithoutPlacement hides the optional PlacementResolver extension while
+// forwarding the durable provisioning Store contract unchanged.
+type storeWithoutPlacement struct {
+	provisioning.Store
 }

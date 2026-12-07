@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrNotConfigured = errors.New("provisioning component is not configured")
+	ErrNoCapacity    = errors.New("no eligible compute host has sufficient capacity")
 	ErrInvalidInput  = contract.ErrInvalidInput
 	workerIDPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 )

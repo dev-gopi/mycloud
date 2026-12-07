@@ -41,9 +41,17 @@ func main() {
 		logger.Error("host_agent_server_initialization_failed", slog.Any("error", err))
 		os.Exit(1)
 	}
+	reporter, err := hostagent.NewReporter(cfg, logger)
+	if err != nil {
+		logger.Error("host_agent_reporter_initialization_failed", slog.Any("error", err))
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	logger.Info("host_agent_started", slog.String("version", version), slog.String("region", cfg.Region), slog.String("listen_addr", cfg.ListenAddr), slog.Int("max_concurrency", cfg.MaxConcurrency))
+	logger.Info("host_agent_started", slog.String("version", version), slog.String("region", cfg.Region), slog.String("listen_addr", cfg.ListenAddr), slog.Int("max_concurrency", cfg.MaxConcurrency), slog.Bool("heartbeat_enabled", reporter != nil))
+	if reporter != nil {
+		go reporter.Run(ctx)
+	}
 	if err := server.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("host_agent_stopped_with_error", slog.Any("error", err))
 		os.Exit(1)

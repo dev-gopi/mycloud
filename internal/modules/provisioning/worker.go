@@ -8,7 +8,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dev-gopi/mycloud/internal/modules/provisioning/contract"
 )
+
+type PlacementResolver interface {
+	ResolvePlacement(context.Context, Job, string) (*contract.Placement, error)
+}
 
 type Worker struct {
 	store    Store
@@ -89,7 +95,16 @@ func (w *Worker) processJob(ctx context.Context, job Job) error {
 		}
 		return nil
 	}
-	provider, operationErr := w.registry.Resolve(job.Payload.Provider)
+	var operationErr error
+	if job.Payload.Provider == "libvirt" {
+		if resolver, ok := w.store.(PlacementResolver); ok {
+			job.Placement, operationErr = resolver.ResolvePlacement(ctx, job, w.cfg.WorkerID)
+		}
+	}
+	provider, resolveErr := w.registry.Resolve(job.Payload.Provider)
+	if operationErr == nil {
+		operationErr = resolveErr
+	}
 	var result Result
 	if operationErr == nil {
 		switch job.Operation {

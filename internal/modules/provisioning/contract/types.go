@@ -21,6 +21,14 @@ type Job struct {
 	AttemptCount   int             `json:"attempt_count"`
 	IdempotencyKey string          `json:"idempotency_key"`
 	Payload        ResourcePayload `json:"payload"`
+	Placement      *Placement      `json:"placement,omitempty"`
+}
+
+type Placement struct {
+	HostID     string `json:"host_id"`
+	Region     string `json:"region"`
+	AgentURL   string `json:"agent_url"`
+	ServerName string `json:"server_name"`
 }
 
 type ResourcePayload struct {

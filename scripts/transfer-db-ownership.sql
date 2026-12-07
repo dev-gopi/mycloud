@@ -150,11 +150,11 @@ GRANT CONNECT ON DATABASE mycloud
 
 -- Schemas available to the API.
 GRANT USAGE ON SCHEMA
-    audit, iam, identity, platform, tenancy, app_private, inventory
+    audit, iam, identity, platform, tenancy, app_private, inventory, compute
 TO mycloud_app;
 
 -- Schemas available to the outbox worker.
-GRANT USAGE ON SCHEMA platform, tenancy, app_private
+GRANT USAGE ON SCHEMA platform, tenancy, app_private, compute
 TO mycloud_worker;
 
 -- The migration owner needs public schema access for the
@@ -162,7 +162,7 @@ TO mycloud_worker;
 GRANT USAGE, CREATE ON SCHEMA public TO mycloud_owner;
 
 REVOKE CREATE ON SCHEMA
-    audit, iam, identity, platform, tenancy, app_private, quotas, metering, inventory
+    audit, iam, identity, platform, tenancy, app_private, quotas, metering, inventory, compute
 FROM PUBLIC, mycloud_app, mycloud_worker, mycloud_quota_worker, mycloud_rls;
 
 REVOKE CREATE ON SCHEMA public
@@ -538,6 +538,59 @@ BEGIN
        )) THEN
         RAISE EXCEPTION 'inventory RLS predicates must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
     END IF;
+    -- Phase 2.1 compute controls: runtime access is limited to host metadata,
+    -- authenticated heartbeat, and a single worker placement function.
+    IF to_regclass('compute.hosts') IS NOT NULL THEN
+        IF NOT has_schema_privilege('mycloud_app','compute','USAGE')
+           OR NOT has_schema_privilege('mycloud_worker','compute','USAGE') THEN
+            RAISE EXCEPTION 'API and provisioning worker require compute schema usage';
+        END IF;
+        IF has_table_privilege('mycloud_worker','compute.hosts','SELECT')
+           OR has_column_privilege('mycloud_app','compute.hosts','credential_hash','SELECT')
+           OR has_table_privilege('mycloud_worker','compute.host_capacity_snapshots','SELECT')
+           OR has_table_privilege('mycloud_worker','compute.host_capacity_reservations','SELECT')
+           OR has_table_privilege('mycloud_app','compute.host_capacity_reservations','SELECT')
+           OR has_table_privilege('mycloud_app','compute.host_capacity_reservations','INSERT') THEN
+            RAISE EXCEPTION 'runtime roles must not directly read or mutate compute capacity reservations';
+        END IF;
+        IF NOT has_function_privilege('mycloud_app','compute.report_host_heartbeat(uuid,bytea,integer,integer,bigint,bigint,bigint,bigint)','EXECUTE')
+           OR NOT has_function_privilege('mycloud_worker','compute.resolve_provisioning_placement(uuid,text,integer,bigint,bigint)','EXECUTE') THEN
+            RAISE EXCEPTION 'compute heartbeat or placement function grants are missing';
+        END IF;
+        IF has_function_privilege('mycloud_worker','compute.report_host_heartbeat(uuid,bytea,integer,integer,bigint,bigint,bigint,bigint)','EXECUTE')
+           OR has_function_privilege('mycloud_app','compute.resolve_provisioning_placement(uuid,text,integer,bigint,bigint)','EXECUTE') THEN
+            RAISE EXCEPTION 'compute heartbeat and placement function grants are over-broad';
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='compute'
+              AND p.proname IN ('report_host_heartbeat','resolve_provisioning_placement','release_capacity_after_job_finalization')
+              AND (p.proowner <> 'mycloud_owner'::regrole OR NOT p.prosecdef
+                   OR array_position(p.proconfig,'search_path=pg_catalog') IS NULL)
+        ) THEN
+            RAISE EXCEPTION 'compute SECURITY DEFINER functions must be fixed-path and owned by mycloud_owner';
+        END IF;
+        IF NOT has_function_privilege('mycloud_app','app_private.can_read_compute_hosts(uuid)','EXECUTE')
+           OR NOT has_function_privilege('mycloud_app','app_private.can_manage_compute_hosts(uuid)','EXECUTE')
+           OR NOT has_function_privilege('mycloud_app','app_private.can_read_compute_capacity(uuid,uuid)','EXECUTE') THEN
+            RAISE EXCEPTION 'compute RLS predicate grants are missing from mycloud_app';
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='app_private'
+              AND p.proname IN ('can_read_compute_hosts','can_manage_compute_hosts','can_read_compute_capacity')
+              AND (p.proowner <> 'mycloud_owner'::regrole OR NOT p.prosecdef
+                   OR array_position(p.proconfig,'search_path=pg_catalog') IS NULL)
+        ) THEN
+            RAISE EXCEPTION 'compute RLS predicates must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+        END IF;
+        IF has_function_privilege('mycloud_worker','app_private.can_read_compute_hosts(uuid)','EXECUTE')
+           OR has_function_privilege('mycloud_worker','app_private.can_manage_compute_hosts(uuid)','EXECUTE')
+           OR has_function_privilege('mycloud_worker','app_private.can_read_compute_capacity(uuid,uuid)','EXECUTE') THEN
+            RAISE EXCEPTION 'compute RLS predicates must not be exposed to worker roles';
+        END IF;
+    END IF;
+
     IF to_regclass('inventory.resources') IS NOT NULL THEN
         IF has_schema_privilege('mycloud_worker','inventory','USAGE')
            OR has_schema_privilege('mycloud_quota_worker','inventory','USAGE') THEN

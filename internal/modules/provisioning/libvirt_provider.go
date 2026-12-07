@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/dev-gopi/mycloud/internal/modules/provisioning/contract"
 )
 
 const (
@@ -22,29 +24,36 @@ const (
 	maxAgentResponse    = 64 << 10
 )
 
-var libvirtExternalIDPattern = regexp.MustCompile(`^libvirt://mc-[0-9a-f]{32}$`)
+var (
+	libvirtExternalIDPattern = regexp.MustCompile(`^libvirt://mc-[0-9a-f]{32}$`)
+	placementUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
+	placementDNSPattern      = regexp.MustCompile(`^(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$`)
+	placementRegionPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+)
 
 type LibvirtAgentConfig struct {
-	Enabled        bool
-	AgentURL       string
-	Region         string
-	CAFile         string
-	ClientCertFile string
-	ClientKeyFile  string
-	ServerName     string
-	Timeout        time.Duration
+	Enabled          bool
+	DynamicPlacement bool
+	AgentURL         string
+	Region           string
+	CAFile           string
+	ClientCertFile   string
+	ClientKeyFile    string
+	ServerName       string
+	Timeout          time.Duration
 }
 
 func LoadLibvirtAgentConfig() (LibvirtAgentConfig, error) {
 	cfg := LibvirtAgentConfig{
-		Enabled:        strings.EqualFold(strings.TrimSpace(os.Getenv("LIBVIRT_AGENT_ENABLED")), "true"),
-		AgentURL:       strings.TrimSpace(os.Getenv("LIBVIRT_AGENT_URL")),
-		Region:         strings.TrimSpace(os.Getenv("LIBVIRT_REGION")),
-		CAFile:         strings.TrimSpace(os.Getenv("LIBVIRT_CA_FILE")),
-		ClientCertFile: strings.TrimSpace(os.Getenv("LIBVIRT_CLIENT_CERT_FILE")),
-		ClientKeyFile:  strings.TrimSpace(os.Getenv("LIBVIRT_CLIENT_KEY_FILE")),
-		ServerName:     strings.TrimSpace(os.Getenv("LIBVIRT_SERVER_NAME")),
-		Timeout:        defaultAgentTimeout,
+		Enabled:          strings.EqualFold(strings.TrimSpace(os.Getenv("LIBVIRT_AGENT_ENABLED")), "true"),
+		DynamicPlacement: strings.EqualFold(strings.TrimSpace(os.Getenv("LIBVIRT_DYNAMIC_PLACEMENT_ENABLED")), "true"),
+		AgentURL:         strings.TrimSpace(os.Getenv("LIBVIRT_AGENT_URL")),
+		Region:           strings.TrimSpace(os.Getenv("LIBVIRT_REGION")),
+		CAFile:           strings.TrimSpace(os.Getenv("LIBVIRT_CA_FILE")),
+		ClientCertFile:   strings.TrimSpace(os.Getenv("LIBVIRT_CLIENT_CERT_FILE")),
+		ClientKeyFile:    strings.TrimSpace(os.Getenv("LIBVIRT_CLIENT_KEY_FILE")),
+		ServerName:       strings.TrimSpace(os.Getenv("LIBVIRT_SERVER_NAME")),
+		Timeout:          defaultAgentTimeout,
 	}
 	if raw := strings.TrimSpace(os.Getenv("LIBVIRT_HTTP_TIMEOUT")); raw != "" {
 		parsed, err := time.ParseDuration(raw)
@@ -54,6 +63,9 @@ func LoadLibvirtAgentConfig() (LibvirtAgentConfig, error) {
 		cfg.Timeout = parsed
 	}
 	if !cfg.Enabled {
+		if cfg.DynamicPlacement {
+			return LibvirtAgentConfig{}, fmt.Errorf("LIBVIRT_DYNAMIC_PLACEMENT_ENABLED requires LIBVIRT_AGENT_ENABLED=true")
+		}
 		return cfg, nil
 	}
 	if err := cfg.Validate(); err != nil {
@@ -66,12 +78,14 @@ func (c LibvirtAgentConfig) Validate() error {
 	if !c.Enabled {
 		return nil
 	}
-	u, err := url.Parse(c.AgentURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return fmt.Errorf("LIBVIRT_AGENT_URL must be an HTTPS origin without userinfo, query, fragment, or path")
+	if c.AgentURL != "" {
+		u, err := url.Parse(c.AgentURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return fmt.Errorf("LIBVIRT_AGENT_URL must be an HTTPS origin without userinfo, query, fragment, or path")
+		}
 	}
-	if c.Region == "" || c.CAFile == "" || c.ClientCertFile == "" || c.ClientKeyFile == "" {
-		return fmt.Errorf("LIBVIRT_REGION, LIBVIRT_CA_FILE, LIBVIRT_CLIENT_CERT_FILE, and LIBVIRT_CLIENT_KEY_FILE are required when LIBVIRT_AGENT_ENABLED=true")
+	if c.AgentURL == "" || c.Region == "" || c.CAFile == "" || c.ClientCertFile == "" || c.ClientKeyFile == "" {
+		return fmt.Errorf("LIBVIRT_AGENT_URL, LIBVIRT_REGION, LIBVIRT_CA_FILE, LIBVIRT_CLIENT_CERT_FILE and LIBVIRT_CLIENT_KEY_FILE are required; the static endpoint is retained for legacy resource deletion")
 	}
 	if c.Timeout < 5*time.Second || c.Timeout > 30*time.Minute {
 		return fmt.Errorf("LIBVIRT_HTTP_TIMEOUT must be between 5s and 30m")
@@ -80,9 +94,14 @@ func (c LibvirtAgentConfig) Validate() error {
 }
 
 type LibvirtProvider struct {
-	endpoint string
-	region   string
-	client   *http.Client
+	endpoint         string
+	region           string
+	serverName       string
+	dynamicPlacement bool
+	roots            *x509.CertPool
+	certificate      tls.Certificate
+	timeout          time.Duration
+	client           *http.Client
 }
 
 type agentResponse struct {
@@ -137,7 +156,10 @@ func NewLibvirtProvider(cfg LibvirtAgentConfig) (*LibvirtProvider, error) {
 			return http.ErrUseLastResponse
 		},
 	}
-	return &LibvirtProvider{endpoint: strings.TrimRight(cfg.AgentURL, "/"), region: cfg.Region, client: client}, nil
+	return &LibvirtProvider{
+		endpoint: strings.TrimRight(cfg.AgentURL, "/"), region: cfg.Region, serverName: serverName,
+		dynamicPlacement: cfg.DynamicPlacement, roots: roots, certificate: cert, timeout: cfg.Timeout, client: client,
+	}, nil
 }
 
 func (p *LibvirtProvider) Provision(ctx context.Context, job Job) (Result, error) {
@@ -170,8 +192,18 @@ func (p *LibvirtProvider) validateJob(job Job, operation string) error {
 	if err := ValidateJob(job); err != nil {
 		return err
 	}
-	if job.Operation != operation || job.Payload.Provider != "libvirt" || job.Payload.Region != p.region {
+	targetRegion := p.region
+	if job.Placement != nil {
+		if err := validatePlacement(*job.Placement); err != nil {
+			return err
+		}
+		targetRegion = job.Placement.Region
+	}
+	if job.Operation != operation || job.Payload.Provider != "libvirt" || job.Payload.Region != targetRegion {
 		return fmt.Errorf("job provider, operation, or region does not match configured libvirt agent")
+	}
+	if p.dynamicPlacement && job.Placement == nil && operation == "provision" {
+		return fmt.Errorf("dynamic compute placement is required for libvirt provisioning")
 	}
 	if job.Payload.ResourceType != "compute.instance" || job.Payload.ResourceKey != "compute.instances" || job.Payload.Quantity != 1 {
 		return fmt.Errorf("libvirt adapter only supports quantity-one compute.instance resources")
@@ -180,18 +212,38 @@ func (p *LibvirtProvider) validateJob(job Job, operation string) error {
 }
 
 func (p *LibvirtProvider) call(ctx context.Context, path string, job Job) (agentResponse, error) {
+	endpoint := p.endpoint
+	client := p.client
+	var dynamicTransport *http.Transport
+	if job.Placement != nil {
+		if err := validatePlacement(*job.Placement); err != nil {
+			return agentResponse{}, PermanentError{Err: err}
+		}
+		endpoint = strings.TrimRight(job.Placement.AgentURL, "/")
+		dynamicTransport = &http.Transport{
+			Proxy:           nil,
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.roots, Certificates: []tls.Certificate{p.certificate}, ServerName: job.Placement.ServerName},
+			MaxIdleConns:    2, MaxIdleConnsPerHost: 1, IdleConnTimeout: 30 * time.Second,
+			TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: p.timeout,
+		}
+		client = &http.Client{Transport: dynamicTransport, Timeout: p.timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		defer dynamicTransport.CloseIdleConnections()
+	}
+	if endpoint == "" || client == nil {
+		return agentResponse{}, PermanentError{Err: ErrNotConfigured}
+	}
 	body, err := json.Marshal(job)
 	if err != nil {
 		return agentResponse{}, PermanentError{Err: fmt.Errorf("encode host agent request: %w", err)}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+path, bytes.NewReader(body))
 	if err != nil {
 		return agentResponse{}, PermanentError{Err: fmt.Errorf("create host agent request: %w", err)}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Idempotency-Key", job.ID)
-	resp, err := p.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return agentResponse{}, fmt.Errorf("call libvirt host agent: %w", err)
 	}
@@ -221,4 +273,16 @@ func (p *LibvirtProvider) call(ctx context.Context, path string, job Job) (agent
 		return agentResponse{}, fmt.Errorf("%s", message)
 	}
 	return result, nil
+}
+
+func validatePlacement(placement contract.Placement) error {
+	if !placementUUIDPattern.MatchString(placement.HostID) || !placementRegionPattern.MatchString(placement.Region) ||
+		!placementDNSPattern.MatchString(placement.ServerName) || len(placement.ServerName) > 253 {
+		return fmt.Errorf("compute placement identity is invalid")
+	}
+	u, err := url.Parse(placement.AgentURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return fmt.Errorf("compute placement agent URL must be an HTTPS origin")
+	}
+	return nil
 }

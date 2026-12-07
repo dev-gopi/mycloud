@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,42 +16,55 @@ import (
 var safeNetworkName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Config struct {
-	ListenAddr       string
-	Region           string
-	ServerCertFile   string
-	ServerKeyFile    string
-	ClientCAFile     string
-	AllowedClientDNS []string
-	StateDir         string
-	ImageDir         string
-	VolumeDir        string
-	NetworkName      string
-	LibvirtURI       string
-	VirshPath        string
-	QEMUImgPath      string
-	EmulatorPath     string
-	OperationTimeout time.Duration
-	MaxConcurrency   int
+	ListenAddr         string
+	Region             string
+	ServerCertFile     string
+	ServerKeyFile      string
+	ClientCAFile       string
+	AllowedClientDNS   []string
+	StateDir           string
+	ImageDir           string
+	VolumeDir          string
+	NetworkName        string
+	LibvirtURI         string
+	VirshPath          string
+	QEMUImgPath        string
+	EmulatorPath       string
+	OperationTimeout   time.Duration
+	MaxConcurrency     int
+	ControlPlaneURL    string
+	HostID             string
+	EnrollmentToken    string
+	ControlPlaneCAFile string
+	HeartbeatInterval  time.Duration
+	ReservedVCPUs      int
+	ReservedMemoryMiB  int64
+	ReservedDiskGiB    int64
 }
 
 func LoadConfig() (Config, error) {
 	cfg := Config{
-		ListenAddr:       stringEnv("HOST_AGENT_LISTEN_ADDR", ":9443"),
-		Region:           strings.TrimSpace(os.Getenv("HOST_AGENT_REGION")),
-		ServerCertFile:   strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_CERT_FILE")),
-		ServerKeyFile:    strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_KEY_FILE")),
-		ClientCAFile:     strings.TrimSpace(os.Getenv("HOST_AGENT_CLIENT_CA_FILE")),
-		AllowedClientDNS: csvEnv("HOST_AGENT_ALLOWED_CLIENT_DNS"),
-		StateDir:         stringEnv("HOST_AGENT_STATE_DIR", "/var/lib/mycloud-host-agent"),
-		ImageDir:         stringEnv("LIBVIRT_IMAGE_DIR", "/var/lib/mycloud/images"),
-		VolumeDir:        stringEnv("LIBVIRT_VOLUME_DIR", "/var/lib/libvirt/images/mycloud"),
-		NetworkName:      stringEnv("LIBVIRT_NETWORK", "default"),
-		LibvirtURI:       stringEnv("LIBVIRT_URI", "qemu:///system"),
-		VirshPath:        stringEnv("LIBVIRT_VIRSH_PATH", "/usr/bin/virsh"),
-		QEMUImgPath:      stringEnv("LIBVIRT_QEMU_IMG_PATH", "/usr/bin/qemu-img"),
-		EmulatorPath:     stringEnv("LIBVIRT_EMULATOR_PATH", "/usr/bin/qemu-system-x86_64"),
-		OperationTimeout: 5 * time.Minute,
-		MaxConcurrency:   4,
+		ListenAddr:         stringEnv("HOST_AGENT_LISTEN_ADDR", ":9443"),
+		Region:             strings.TrimSpace(os.Getenv("HOST_AGENT_REGION")),
+		ServerCertFile:     strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_CERT_FILE")),
+		ServerKeyFile:      strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_KEY_FILE")),
+		ClientCAFile:       strings.TrimSpace(os.Getenv("HOST_AGENT_CLIENT_CA_FILE")),
+		AllowedClientDNS:   csvEnv("HOST_AGENT_ALLOWED_CLIENT_DNS"),
+		StateDir:           stringEnv("HOST_AGENT_STATE_DIR", "/var/lib/mycloud-host-agent"),
+		ImageDir:           stringEnv("LIBVIRT_IMAGE_DIR", "/var/lib/mycloud/images"),
+		VolumeDir:          stringEnv("LIBVIRT_VOLUME_DIR", "/var/lib/libvirt/images/mycloud"),
+		NetworkName:        stringEnv("LIBVIRT_NETWORK", "default"),
+		LibvirtURI:         stringEnv("LIBVIRT_URI", "qemu:///system"),
+		VirshPath:          stringEnv("LIBVIRT_VIRSH_PATH", "/usr/bin/virsh"),
+		QEMUImgPath:        stringEnv("LIBVIRT_QEMU_IMG_PATH", "/usr/bin/qemu-img"),
+		EmulatorPath:       stringEnv("LIBVIRT_EMULATOR_PATH", "/usr/bin/qemu-system-x86_64"),
+		OperationTimeout:   5 * time.Minute,
+		MaxConcurrency:     4,
+		ControlPlaneURL:    strings.TrimSpace(os.Getenv("HOST_AGENT_CONTROL_PLANE_URL")),
+		HostID:             strings.TrimSpace(os.Getenv("HOST_AGENT_ID")),
+		EnrollmentToken:    strings.TrimSpace(os.Getenv("HOST_AGENT_ENROLLMENT_TOKEN")),
+		ControlPlaneCAFile: strings.TrimSpace(os.Getenv("HOST_AGENT_CONTROL_PLANE_CA_FILE")),
+		HeartbeatInterval:  30 * time.Second,
 	}
 	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_OPERATION_TIMEOUT")); raw != "" {
 		v, err := time.ParseDuration(raw)
@@ -65,6 +79,34 @@ func LoadConfig() (Config, error) {
 			return Config{}, fmt.Errorf("parse HOST_AGENT_MAX_CONCURRENCY: %w", err)
 		}
 		cfg.MaxConcurrency = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_HEARTBEAT_INTERVAL")); raw != "" {
+		v, err := time.ParseDuration(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse HOST_AGENT_HEARTBEAT_INTERVAL: %w", err)
+		}
+		cfg.HeartbeatInterval = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_RESERVED_VCPUS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse HOST_AGENT_RESERVED_VCPUS: %w", err)
+		}
+		cfg.ReservedVCPUs = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_RESERVED_MEMORY_MIB")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse HOST_AGENT_RESERVED_MEMORY_MIB: %w", err)
+		}
+		cfg.ReservedMemoryMiB = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_RESERVED_DISK_GIB")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse HOST_AGENT_RESERVED_DISK_GIB: %w", err)
+		}
+		cfg.ReservedDiskGiB = v
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -100,6 +142,25 @@ func (c Config) Validate() error {
 	}
 	if c.MaxConcurrency < 1 || c.MaxConcurrency > 32 {
 		return fmt.Errorf("HOST_AGENT_MAX_CONCURRENCY must be between 1 and 32")
+	}
+	configuredReporter := c.ControlPlaneURL != "" || c.HostID != "" || c.EnrollmentToken != ""
+	if configuredReporter {
+		if c.ControlPlaneURL == "" || !hostUUIDPattern.MatchString(c.HostID) || len(c.EnrollmentToken) < 40 || len(c.EnrollmentToken) > 64 {
+			return fmt.Errorf("HOST_AGENT_CONTROL_PLANE_URL, HOST_AGENT_ID and HOST_AGENT_ENROLLMENT_TOKEN must be configured together")
+		}
+		u, err := url.Parse(c.ControlPlaneURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return fmt.Errorf("HOST_AGENT_CONTROL_PLANE_URL must be an HTTPS origin")
+		}
+		if c.ControlPlaneCAFile != "" && !filepath.IsAbs(c.ControlPlaneCAFile) {
+			return fmt.Errorf("HOST_AGENT_CONTROL_PLANE_CA_FILE must be an absolute path")
+		}
+		if c.HeartbeatInterval < 10*time.Second || c.HeartbeatInterval > 5*time.Minute {
+			return fmt.Errorf("HOST_AGENT_HEARTBEAT_INTERVAL must be between 10s and 5m")
+		}
+	}
+	if c.ReservedVCPUs < 0 || c.ReservedVCPUs >= 4096 || c.ReservedMemoryMiB < 0 || c.ReservedDiskGiB < 0 {
+		return fmt.Errorf("host reserved capacity values cannot be negative or exceed supported limits")
 	}
 	return nil
 }
