@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.9: durable, tenant-scoped asynchronous resource provisioning jobs.
+-- Durable, tenant-scoped asynchronous resource provisioning jobs.
 -- The worker never receives direct inventory-table access. All cross-tenant
 -- queue operations are exposed through narrowly-scoped SECURITY DEFINER APIs.
 -- +goose StatementBegin
@@ -59,7 +59,7 @@ CREATE POLICY provisioning_jobs_select ON inventory.provisioning_jobs
 REVOKE ALL ON inventory.provisioning_jobs FROM PUBLIC,mycloud_app,mycloud_worker,mycloud_quota_worker;
 GRANT SELECT ON inventory.provisioning_jobs TO mycloud_app;
 
--- Backfill resources registered before Phase 1.9. Their original resource
+-- Backfill resources registered before async provisioning. Their original resource
 -- idempotency key is retained so retries still resolve to the same operation.
 INSERT INTO inventory.provisioning_jobs(
     organization_id,project_id,resource_id,operation,idempotency_key,created_by_user_id
@@ -439,7 +439,7 @@ DROP FUNCTION IF EXISTS platform.claim_provisioning_jobs(TEXT,INTEGER,INTEGER);
 DROP FUNCTION IF EXISTS platform.enqueue_provisioning_job(UUID,UUID,UUID,UUID,TEXT);
 DROP TABLE IF EXISTS inventory.provisioning_jobs;
 
--- Restore the Phase 1.8 synchronous lifecycle transition function.
+-- Restore the synchronous lifecycle transition function.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION inventory.transition_resource(
     p_organization_id UUID,p_project_id UUID,p_resource_id UUID,p_actor_user_id UUID,

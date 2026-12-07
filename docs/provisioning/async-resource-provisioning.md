@@ -1,4 +1,4 @@
-# Asynchronous resource provisioning (Phase 1.9)
+# Asynchronous resource provisioning
 
 ## Request lifecycle
 
@@ -49,6 +49,6 @@ docker compose exec postgres psql -U postgres -d mycloud -c \"SELECT status,oper
 - Monitor `queued`, `retrying`, `running`, and `dead_letter` counts, oldest queued age, attempt counts, and lease expirations.
 
 
-## Phase 2.0 libvirt integration
+## Libvirt integration
 
 The `libvirt` provider is implemented by a separate mTLS host agent on a Linux KVM/QEMU host. The worker must be configured with `LIBVIRT_AGENT_ENABLED=true`, the client certificate and CA, and an exact `LIBVIRT_REGION`. The host agent validates the compute metadata contract and only creates/deletes a constrained VM definition. See [the libvirt host-agent guide](libvirt-host-agent.md) before enabling this adapter.

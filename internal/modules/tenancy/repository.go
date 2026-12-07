@@ -95,6 +95,11 @@ WHERE scope_type = 'organization' AND role_key = 'owner'
 	if command.RowsAffected() != 1 {
 		return Organization{}, errors.New("organization owner system role is missing")
 	}
+	if err := recordAuditEvent(ctx, tx, org.ID, userID, userID, "organization.created", map[string]any{
+		"name": org.Name, "slug": org.Slug, "root_user_id": userID,
+	}); err != nil {
+		return Organization{}, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return Organization{}, fmt.Errorf("commit organization transaction: %w", err)

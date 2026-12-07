@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	apiopenapi "github.com/dev-gopi/mycloud/api/openapi"
 	"github.com/dev-gopi/mycloud/internal/app/console"
+	"github.com/dev-gopi/mycloud/internal/modules/audit"
 	"github.com/dev-gopi/mycloud/internal/modules/compute"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
@@ -33,86 +35,45 @@ type apiResponse struct {
 	Timestamp time.Time `json:"timestamp"`
 }
 
-func NewRouter(
-	logger *slog.Logger,
-	db readinessChecker,
-	version string,
-	verifier authn.TokenVerifier,
-	users identity.UserSynchronizer,
-	tenancyService tenancy.Service,
-	invitationService tenancy.InvitationApplication,
-	membershipService tenancy.MembershipApplication,
-	authorizer iam.Authorizer,
-	quotaServices ...quotas.Application,
-) http.Handler {
-	var quotaService quotas.Application
-	if len(quotaServices) > 0 {
-		quotaService = quotaServices[0]
+// RouterDeps groups the dependencies wired into the HTTP API router.
+type RouterDeps struct {
+	Logger                   *slog.Logger
+	DB                       readinessChecker
+	Version                  string
+	Verifier                 authn.TokenVerifier
+	Users                    identity.UserSynchronizer
+	TenancyService           tenancy.Service
+	InvitationService        tenancy.InvitationApplication
+	MembershipService        tenancy.MembershipApplication
+	Authorizer               iam.Authorizer
+	QuotaService             quotas.Application
+	MeteringService          metering.Application
+	InventoryService         inventory.Application
+	ComputeService           compute.Application
+	ProjectMembershipService tenancy.ProjectMembershipApplication
+	AuditService             audit.Application
+}
+
+// NewRouter constructs the HTTP handler for the control-plane API and embedded console.
+func NewRouter(deps RouterDeps) http.Handler {
+	logger := deps.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, nil, nil, nil)
-}
-
-// NewRouterWithMetering wires the Phase 1.7 metering application while keeping
-// NewRouter's original signature compatible with existing tests and callers.
-func NewRouterWithMetering(
-	logger *slog.Logger,
-	db readinessChecker,
-	version string,
-	verifier authn.TokenVerifier,
-	users identity.UserSynchronizer,
-	tenancyService tenancy.Service,
-	invitationService tenancy.InvitationApplication,
-	membershipService tenancy.MembershipApplication,
-	authorizer iam.Authorizer,
-	quotaService quotas.Application,
-	meteringService metering.Application,
-) http.Handler {
-	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, meteringService, nil, nil)
-}
-
-// NewRouterWithInventory wires the Phase 1.8 inventory application.
-func NewRouterWithInventory(
-	logger *slog.Logger, db readinessChecker, version string, verifier authn.TokenVerifier,
-	users identity.UserSynchronizer, tenancyService tenancy.Service,
-	invitationService tenancy.InvitationApplication, membershipService tenancy.MembershipApplication,
-	authorizer iam.Authorizer, quotaService quotas.Application,
-	meteringService metering.Application, inventoryService inventory.Application,
-) http.Handler {
-	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, meteringService, inventoryService, nil)
-}
-
-// NewRouterWithCompute wires Phase 2.1 compute host management and the
-// host-agent heartbeat endpoint while preserving the earlier constructors.
-func NewRouterWithCompute(
-	logger *slog.Logger, db readinessChecker, version string, verifier authn.TokenVerifier,
-	users identity.UserSynchronizer, tenancyService tenancy.Service,
-	invitationService tenancy.InvitationApplication, membershipService tenancy.MembershipApplication,
-	authorizer iam.Authorizer, quotaService quotas.Application,
-	meteringService metering.Application, inventoryService inventory.Application,
-	computeService compute.Application,
-) http.Handler {
-	return newRouter(logger, db, version, verifier, users, tenancyService, invitationService,
-		membershipService, authorizer, quotaService, meteringService, inventoryService, computeService)
-}
-
-func newRouter(
-	logger *slog.Logger,
-	db readinessChecker,
-	version string,
-	verifier authn.TokenVerifier,
-	users identity.UserSynchronizer,
-	tenancyService tenancy.Service,
-	invitationService tenancy.InvitationApplication,
-	membershipService tenancy.MembershipApplication,
-	authorizer iam.Authorizer,
-	quotaService quotas.Application,
-	meteringService metering.Application,
-	inventoryService inventory.Application,
-	computeService compute.Application,
-) http.Handler {
+	db := deps.DB
+	version := deps.Version
+	verifier := deps.Verifier
+	users := deps.Users
+	tenancyService := deps.TenancyService
+	invitationService := deps.InvitationService
+	membershipService := deps.MembershipService
+	authorizer := deps.Authorizer
+	quotaService := deps.QuotaService
+	meteringService := deps.MeteringService
+	inventoryService := deps.InventoryService
+	computeService := deps.ComputeService
+	projectMembershipService := deps.ProjectMembershipService
+	auditService := deps.AuditService
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
@@ -155,7 +116,7 @@ func newRouter(
 
 	apiInfo := func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, apiResponse{
-			Status: "scaffold", Service: "mycloud-api", Version: version, Timestamp: time.Now().UTC(),
+			Status: "ok", Service: "mycloud-api", Version: version, Timestamp: time.Now().UTC(),
 		})
 	}
 	r.Get("/api/v1", apiInfo)
@@ -206,6 +167,19 @@ func newRouter(
 				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/members/{memberUserID}/suspend", handlers.suspend)
 				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Post("/organizations/{organizationID}/members/{memberUserID}/reactivate", handlers.reactivate)
 				api.With(requireOrganizationPermission(logger, authorizer, "organizations.members.manage")).Delete("/organizations/{organizationID}/members/{memberUserID}", handlers.remove)
+			}
+			if projectMembershipService != nil {
+				handlers := projectMembershipHandlers{service: projectMembershipService}
+				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "projects.members.manage", "organizations.members.manage")).Get("/organizations/{organizationID}/projects/{projectID}/members", handlers.list)
+				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "projects.members.manage", "organizations.members.manage")).With(requireProjectOrOrganizationPermission(logger, authorizer, "iam.role_bindings.manage", "iam.role_bindings.manage")).Post("/organizations/{organizationID}/projects/{projectID}/members", handlers.add)
+				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "iam.role_bindings.manage", "iam.role_bindings.manage")).Patch("/organizations/{organizationID}/projects/{projectID}/members/{memberUserID}/role", handlers.changeRole)
+				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "projects.members.manage", "organizations.members.manage")).Post("/organizations/{organizationID}/projects/{projectID}/members/{memberUserID}/suspend", handlers.suspend)
+				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "projects.members.manage", "organizations.members.manage")).Post("/organizations/{organizationID}/projects/{projectID}/members/{memberUserID}/reactivate", handlers.reactivate)
+				api.With(requireProjectOrOrganizationPermission(logger, authorizer, "projects.members.manage", "organizations.members.manage")).With(requireProjectOrOrganizationPermission(logger, authorizer, "iam.role_bindings.manage", "iam.role_bindings.manage")).Delete("/organizations/{organizationID}/projects/{projectID}/members/{memberUserID}", handlers.remove)
+			}
+			if auditService != nil {
+				handlers := auditHandlers{service: auditService}
+				api.With(requireOrganizationPermission(logger, authorizer, "audit.events.read")).Get("/organizations/{organizationID}/audit-events", handlers.list)
 			}
 			if quotaService != nil {
 				handlers := quotaHandlers{service: quotaService}

@@ -40,6 +40,7 @@ SELECT u.id::text,
        COALESCE(u.email, ''),
        COALESCE(u.display_name, ''),
        m.status,
+       (o.created_by_user_id = m.user_id) AS is_root_user,
        COALESCE(m.joined_at, m.created_at),
        m.created_at,
        COALESCE(
@@ -48,6 +49,7 @@ SELECT u.id::text,
        )
 FROM tenancy.organization_memberships m
 JOIN identity.users u ON u.id = m.user_id
+JOIN tenancy.organizations o ON o.id = m.organization_id
 LEFT JOIN iam.role_bindings rb
   ON rb.organization_id = m.organization_id
  AND rb.user_id = m.user_id
@@ -56,7 +58,7 @@ LEFT JOIN iam.role_bindings rb
 LEFT JOIN iam.roles r ON r.id = rb.role_id AND r.scope_type = 'organization'
 WHERE m.organization_id = $1::uuid
   AND ($2::uuid IS NULL OR m.user_id > $2::uuid)
-GROUP BY u.id, u.email, u.display_name, m.status, m.joined_at, m.created_at
+GROUP BY u.id, u.email, u.display_name, m.status, o.created_by_user_id, m.joined_at, m.created_at
 ORDER BY u.id
 LIMIT $3
 `, organizationID, nullableString(cursor), size+1)
@@ -68,7 +70,7 @@ LIMIT $3
 	items := make([]OrganizationMember, 0, size+1)
 	for rows.Next() {
 		var member OrganizationMember
-		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &member.Status, &member.JoinedAt, &member.CreatedAt, &member.Roles); err != nil {
+		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &member.Status, &member.IsRootUser, &member.JoinedAt, &member.CreatedAt, &member.Roles); err != nil {
 			return Page[OrganizationMember]{}, fmt.Errorf("scan organization member: %w", err)
 		}
 		sort.Strings(member.Roles)
@@ -95,7 +97,7 @@ func (r *Repository) ChangeOrganizationMemberRole(ctx context.Context, actorUser
 		return OrganizationMember{}, ErrInvalidInput
 	}
 	roleKey = strings.ToLower(strings.TrimSpace(roleKey))
-	if roleKey != "admin" && roleKey != "member" && roleKey != "billing_admin" {
+	if roleKey != "admin" && roleKey != "member" && roleKey != "billing_admin" && roleKey != "security_auditor" {
 		return OrganizationMember{}, ErrInvalidInput
 	}
 
@@ -356,6 +358,7 @@ SELECT u.id::text,
        COALESCE(u.email, ''),
        COALESCE(u.display_name, ''),
        m.status,
+       (o.created_by_user_id = m.user_id) AS is_root_user,
        COALESCE(m.joined_at, m.created_at),
        m.created_at,
        COALESCE(
@@ -364,6 +367,7 @@ SELECT u.id::text,
        )
 FROM tenancy.organization_memberships m
 JOIN identity.users u ON u.id = m.user_id
+JOIN tenancy.organizations o ON o.id = m.organization_id
 LEFT JOIN iam.role_bindings rb
   ON rb.organization_id = m.organization_id
  AND rb.user_id = m.user_id
@@ -371,10 +375,10 @@ LEFT JOIN iam.role_bindings rb
  AND rb.project_id IS NULL
 LEFT JOIN iam.roles r ON r.id = rb.role_id AND r.scope_type = 'organization'
 WHERE m.organization_id = $1::uuid AND m.user_id = $2::uuid
-GROUP BY u.id, u.email, u.display_name, m.status, m.joined_at, m.created_at
+GROUP BY u.id, u.email, u.display_name, m.status, o.created_by_user_id, m.joined_at, m.created_at
 `, organizationID, memberUserID).Scan(
 		&member.UserID, &member.Email, &member.DisplayName, &member.Status,
-		&member.JoinedAt, &member.CreatedAt, &member.Roles,
+		&member.IsRootUser, &member.JoinedAt, &member.CreatedAt, &member.Roles,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OrganizationMember{}, ErrNotFound

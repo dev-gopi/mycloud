@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/dev-gopi/mycloud/internal/modules/audit"
 	"github.com/dev-gopi/mycloud/internal/modules/compute"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
@@ -52,6 +53,8 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	invitationService := tenancy.NewInvitationService(tenancyRepository, invitationLimiter, invitationCipher)
 	membershipLimiter := ratelimit.NewPostgres(pool)
 	membershipService := tenancy.NewMembershipService(tenancyRepository, membershipLimiter)
+	projectMembershipLimiter := ratelimit.NewPostgres(pool)
+	projectMembershipService := tenancy.NewProjectMembershipService(tenancyRepository, projectMembershipLimiter)
 	authorizationRepository := iam.NewRepository(pool)
 	quotaRepository := quotas.NewRepository(pool)
 	quotaService := quotas.NewService(quotaRepository)
@@ -61,9 +64,26 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	inventoryService := inventory.NewService(inventoryRepository, quotaService)
 	computeRepository := compute.NewRepository(pool)
 	computeService := compute.NewService(computeRepository)
+	auditRepository := audit.NewRepository(pool)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           NewRouterWithCompute(logger, pool, version, verifier, userRepository, tenancyRepository, invitationService, membershipService, authorizationRepository, quotaService, meteringService, inventoryService, computeService),
+		Handler: NewRouter(RouterDeps{
+			Logger:                   logger,
+			DB:                       pool,
+			Version:                  version,
+			Verifier:                 verifier,
+			Users:                    userRepository,
+			TenancyService:           tenancyRepository,
+			InvitationService:        invitationService,
+			MembershipService:        membershipService,
+			Authorizer:               authorizationRepository,
+			QuotaService:             quotaService,
+			MeteringService:          meteringService,
+			InventoryService:         inventoryService,
+			ComputeService:           computeService,
+			ProjectMembershipService: projectMembershipService,
+			AuditService:             auditRepository,
+		}),
 		ReadHeaderTimeout: cfg.HTTPReadTimeout,
 		ReadTimeout:       cfg.HTTPReadTimeout,
 		WriteTimeout:      cfg.HTTPWriteTimeout,

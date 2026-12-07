@@ -11,6 +11,8 @@ security:
   - bearerAuth: []
 paths:
   /healthz:
+    servers:
+      - url: /
     get:
       tags: [Operations]
       summary: Liveness check
@@ -18,6 +20,8 @@ paths:
       responses:
         '200': { description: Service is running, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
   /readyz:
+    servers:
+      - url: /
     get:
       tags: [Operations]
       summary: Readiness check
@@ -25,6 +29,19 @@ paths:
       responses:
         '200': { description: Dependencies are ready, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
         '503': { description: A required dependency is unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+  /openapi.yaml:
+    servers:
+      - url: /
+    get:
+      tags: [Operations]
+      summary: Download the OpenAPI contract
+      security: []
+      responses:
+        '200':
+          description: OpenAPI YAML document
+          content:
+            application/yaml:
+              schema: { type: string }
   /me:
     get:
       tags: [Identity]
@@ -43,7 +60,7 @@ paths:
     post:
       tags: [Organizations]
       summary: Create an organization
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResourceInput' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateOrganizationInput' } } } }
       responses:
         '201': { description: Created organization, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -57,6 +74,25 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/audit-events:
+    get:
+      tags: [Audit]
+      summary: List organization-wide IAM and resource audit events
+      description: Requires organization permission audit.events.read. Results are immutable, tenant-scoped, and keyset-paginated by occurred_at and event ID.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/AuditPageToken' }
+        - { $ref: '#/components/parameters/AuditActorUserID' }
+        - { $ref: '#/components/parameters/AuditTargetUserID' }
+        - { $ref: '#/components/parameters/AuditAction' }
+        - { $ref: '#/components/parameters/AuditFrom' }
+        - { $ref: '#/components/parameters/AuditTo' }
+      responses:
+        '200': { description: Audit event page, content: { application/json: { schema: { $ref: '#/components/schemas/AuditEventPage' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /organizations/{organizationID}/projects:
     get:
       tags: [Projects]
@@ -68,7 +104,7 @@ paths:
       tags: [Projects]
       summary: Create a project
       parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResourceInput' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateProjectInput' } } } }
       responses:
         '201': { description: Created project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -81,6 +117,173 @@ paths:
       responses:
         '200': { description: Project, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/projects/{projectID}/members:
+    get:
+      tags: [Project IAM]
+      summary: List project members and their project-scoped roles
+      description: Requires projects.members.manage at project scope or organizations.members.manage at organization scope. Results use UUID keyset pagination.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/PageToken' }
+      responses:
+        '200': { description: Project member page, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectMemberPage' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Project IAM]
+      summary: Add an existing organization member to a project
+      description: The target must have an active organization membership. Requires project member-management and project role-binding management permissions, or the corresponding organization permissions.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddProjectMemberInput' }
+      responses:
+        '201': { description: Project membership created, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectMember' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: User is already a project member or cannot rejoin from the current state }
+  /organizations/{organizationID}/projects/{projectID}/members/{memberUserID}/role:
+    patch:
+      tags: [Project IAM]
+      summary: Replace a project's member role
+      description: Accepted project roles are admin, developer and viewer. The project creator and last active project administrator cannot be demoted.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/MemberUserID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleInput' }
+      responses:
+        '200': { description: Updated project member, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectMember' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Project administrator safety constraint or invalid membership state }
+  /organizations/{organizationID}/projects/{projectID}/members/{memberUserID}/suspend:
+    post:
+      tags: [Project IAM]
+      summary: Suspend a project member
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/MemberUserID' }
+      responses:
+        '200': { description: Suspended project member, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectMember' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Project creator or last active administrator cannot be suspended }
+  /organizations/{organizationID}/projects/{projectID}/members/{memberUserID}/reactivate:
+    post:
+      tags: [Project IAM]
+      summary: Reactivate a suspended project member
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/MemberUserID' }
+      responses:
+        '200': { description: Reactivated project member, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectMember' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Only a suspended project member can be reactivated }
+  /organizations/{organizationID}/projects/{projectID}/members/{memberUserID}:
+    delete:
+      tags: [Project IAM]
+      summary: Remove a project member
+      description: Soft-removes the membership and deletes project-scoped role bindings. The project creator and last active project administrator cannot be removed.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/MemberUserID' }
+      responses:
+        '200': { description: Removed project member, content: { application/json: { schema: { $ref: '#/components/schemas/ProjectMember' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Project creator or last active administrator cannot be removed }
+  /:
+    get:
+      tags: [Operations]
+      summary: API version information
+      security: []
+      responses:
+        '200': { description: API service status and version, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+  /organizations/{organizationID}/quotas:
+    get:
+      tags: [Quotas]
+      summary: List organization quota limits and reservation-backed usage
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      responses:
+        '200': { description: Organization quota views, content: { application/json: { schema: { $ref: '#/components/schemas/QuotaPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/usage:
+    get:
+      tags: [Quotas]
+      summary: Read organization quota and usage snapshot
+      description: Returns the same resource-keyed quota views as the organization quotas endpoint; allocated and reserved quantities come from the quota ledger.
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      responses:
+        '200': { description: Organization usage snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/QuotaPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/quotas/{resourceKey}:
+    put:
+      tags: [Quotas]
+      summary: Set an organization hard quota limit
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { name: resourceKey, in: path, required: true, schema: { type: string, maxLength: 96, pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetQuotaLimitInput' }
+      responses:
+        '200': { description: Updated quota, content: { application/json: { schema: { $ref: '#/components/schemas/QuotaView' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Limit is below current allocation/reservations or quota scope conflicts }
+  /organizations/{organizationID}/projects/{projectID}/quotas:
+    get:
+      tags: [Quotas]
+      summary: List project quota overrides and effective usage
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' } ]
+      responses:
+        '200': { description: Project quota views, content: { application/json: { schema: { $ref: '#/components/schemas/QuotaPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/usage:
+    get:
+      tags: [Quotas]
+      summary: Read project quota and usage snapshot
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { $ref: '#/components/parameters/ProjectID' } ]
+      responses:
+        '200': { description: Project usage snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/QuotaPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/quotas/{resourceKey}:
+    put:
+      tags: [Quotas]
+      summary: Set a project hard quota limit
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { name: resourceKey, in: path, required: true, schema: { type: string, maxLength: 96, pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetQuotaLimitInput' }
+      responses:
+        '200': { description: Updated project quota, content: { application/json: { schema: { $ref: '#/components/schemas/QuotaView' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Limit is below current allocation/reservations or quota scope conflicts }
   /invitations/accept:
     post:
       tags: [Invitations]
@@ -321,6 +524,12 @@ components:
     MemberUserID: { name: memberUserID, in: path, required: true, schema: { type: string, format: uuid } }
     PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
     PageToken: { name: page_token, in: query, schema: { type: string, format: uuid } }
+    AuditPageToken: { name: page_token, in: query, description: Opaque base64url keyset cursor; do not parse or modify, schema: { type: string, maxLength: 512 } }
+    AuditActorUserID: { name: actor_user_id, in: query, schema: { type: string, format: uuid } }
+    AuditTargetUserID: { name: target_user_id, in: query, schema: { type: string, format: uuid } }
+    AuditAction: { name: action, in: query, schema: { type: string, maxLength: 128 } }
+    AuditFrom: { name: from, in: query, schema: { type: string, format: date-time } }
+    AuditTo: { name: to, in: query, schema: { type: string, format: date-time } }
   responses:
     BadRequest: { description: Invalid request, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Unauthorized: { description: Missing or invalid bearer token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -412,13 +621,97 @@ components:
         metadata: { type: object }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    ResourceInput: { type: object, required: [name, slug], properties: { name: { type: string }, slug: { type: string } } }
+    CreateOrganizationInput:
+      type: object
+      additionalProperties: false
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string, minLength: 1, maxLength: 63, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+    CreateProjectInput:
+      type: object
+      additionalProperties: false
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string, minLength: 1, maxLength: 63, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+    SetQuotaLimitInput:
+      type: object
+      additionalProperties: false
+      required: [hard_limit]
+      properties:
+        hard_limit: { type: integer, format: int64, minimum: 0 }
+    QuotaView:
+      type: object
+      required: [resource_key, unit, description]
+      properties:
+        resource_key: { type: string }
+        unit: { type: string }
+        description: { type: string }
+        organization_limit: { type: integer, format: int64, nullable: true }
+        project_limit: { type: integer, format: int64, nullable: true }
+        effective_limit: { type: integer, format: int64, nullable: true }
+        allocated: { type: integer, format: int64, nullable: true }
+        reserved: { type: integer, format: int64, nullable: true }
+        available: { type: integer, format: int64, nullable: true }
+        organization_allocated: { type: integer, format: int64, nullable: true }
+        organization_reserved: { type: integer, format: int64, nullable: true }
+    QuotaPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/QuotaView' } }
+    AuditEvent:
+      type: object
+      required: [id, source, organization_id, actor_user_id, action, metadata, occurred_at]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [iam, inventory] }
+        organization_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        resource_id: { type: string, format: uuid }
+        actor_user_id: { type: string, format: uuid }
+        target_user_id: { type: string, format: uuid, nullable: true }
+        action: { type: string }
+        metadata: { type: object, additionalProperties: true }
+        occurred_at: { type: string, format: date-time }
+    AuditEventPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        next_page_token: { type: string, description: Opaque keyset cursor for the next page }
     AcceptInvitationInput: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
     CreateInvitationInput: { type: object, required: [email, role_key], properties: { email: { type: string, format: email }, role_key: { type: string } } }
     RoleInput: { type: object, required: [role_key], properties: { role_key: { type: string } } }
     Organization: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, slug: { type: string }, status: { type: string }, created_at: { type: string, format: date-time } } }
     Project: { type: object, properties: { id: { type: string, format: uuid }, organization_id: { type: string, format: uuid }, name: { type: string }, slug: { type: string }, status: { type: string }, created_at: { type: string, format: date-time } } }
-    Member: { type: object, properties: { user_id: { type: string, format: uuid }, email: { type: string, format: email }, display_name: { type: string }, status: { type: string }, roles: { type: array, items: { type: string } }, joined_at: { type: string, format: date-time }, created_at: { type: string, format: date-time } } }
+    Member: { type: object, properties: { user_id: { type: string, format: uuid }, email: { type: string, format: email }, display_name: { type: string }, status: { type: string }, is_root_user: { type: boolean, description: True for the original organization creator; protected from demotion, suspension or removal }, roles: { type: array, items: { type: string } }, joined_at: { type: string, format: date-time }, created_at: { type: string, format: date-time } } }
+    ProjectMember:
+      type: object
+      required: [user_id, status, roles, joined_at, created_at]
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        status: { type: string, enum: [pending, active, suspended, removed] }
+        is_project_creator: { type: boolean, description: Project creator is protected from demotion, suspension or removal }
+        roles: { type: array, items: { type: string, enum: [admin, developer, viewer] } }
+        joined_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    ProjectMemberPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ProjectMember' } }
+        next_page_token: { type: string, format: uuid }
+    AddProjectMemberInput:
+      type: object
+      additionalProperties: false
+      required: [user_id, role_key]
+      properties:
+        user_id: { type: string, format: uuid }
+        role_key: { type: string, enum: [admin, developer, viewer] }
     OrganizationPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Organization' } }, next_page_token: { type: string, format: uuid } } }
     ProjectPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Project' } }, next_page_token: { type: string, format: uuid } } }
     UsageEventInput:

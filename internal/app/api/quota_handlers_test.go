@@ -40,18 +40,16 @@ func (f *fakeQuotaApplication) SetLimit(_ context.Context, _, organizationID, pr
 
 func newQuotaTestRouter(service *fakeQuotaApplication, authorizer iam.Authorizer) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewRouter(
-		logger,
-		fakeReadiness{},
-		"test",
-		fakeTokenVerifier{},
-		fakeUserSynchronizer{},
-		fakeTenancyService{},
-		nil,
-		nil,
-		authorizer,
-		service,
-	)
+	return NewRouter(RouterDeps{
+		Logger:         logger,
+		DB:             fakeReadiness{},
+		Version:        "test",
+		Verifier:       fakeTokenVerifier{},
+		Users:          fakeUserSynchronizer{},
+		TenancyService: fakeTenancyService{},
+		Authorizer:     authorizer,
+		QuotaService:   service,
+	})
 }
 
 func TestOrganizationQuotaListRequiresIAMPermission(t *testing.T) {

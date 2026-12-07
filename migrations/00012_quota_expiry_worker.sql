@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.6: scheduled, bounded reservation expiry for quiet tenants.
+-- Scheduled, bounded reservation expiry for quiet tenants.
 -- This migration must execute with current_user = mycloud_owner.
 -- +goose StatementBegin
 DO $$

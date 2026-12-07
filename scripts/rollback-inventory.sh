@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 set -a; source ./.env; set +a
 : "${MIGRATION_DATABASE_URL:?MIGRATION_DATABASE_URL is required in .env}"
 cat <<'NOTICE'
-This destructively rolls back Phase 1.8 migration 00014 and removes all
+This destructively rolls back inventory migration 00014 and removes all
 resource inventory and lifecycle history. Stop API writes and provisioning
 consumers before continuing. Quota reservations and metering remain in place.
 NOTICE

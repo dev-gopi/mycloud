@@ -35,7 +35,7 @@ func TestLibvirtProvisionDeleteIntegration(t *testing.T) {
 		Operation: "provision", AttemptCount: 1, IdempotencyKey: jobID,
 		Payload: contract.ResourcePayload{
 			ResourceID: resourceID, OrganizationID: orgID, ProjectID: projectID,
-			ResourceType: "compute.instance", ResourceKey: "compute.instances", Name: "phase20-integration",
+			ResourceType: "compute.instance", ResourceKey: "compute.instances", Name: "libvirt-integration",
 			Provider: "libvirt", Region: cfg.Region, Quantity: 1,
 			Metadata: json.RawMessage(`{"compute":{"vcpus":1,"memory_mib":512,"disk_gib":2,"image":"` + image + `"}}`),
 		},

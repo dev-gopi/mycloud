@@ -1,10 +1,10 @@
-# Phase 2.0 — Libvirt host-agent integration
+# Libvirt host-agent integration
 
 ## Scope and trust boundary
 
 The initial compute backend is KVM/QEMU managed by libvirt. The provisioning worker does not mount the hypervisor socket and does not execute host commands. It calls one configured host agent over HTTPS with mutual TLS. The host agent accepts only a client certificate signed by the configured CA and containing one of the explicitly allowed DNS SAN values. It exposes only `POST /v1/provision` and `POST /v1/delete`; it has no shell, arbitrary command, or generic libvirt API endpoint.
 
-This phase supports one explicitly configured region and agent endpoint per provisioning worker. It does not add multi-host placement, host registration/enrollment, VM networking orchestration, cloud-init, snapshots, live migration, or image distribution. Host-agent CA/certificates are provisioned out-of-band and must be rotated by an operator.
+Static mode supports one explicitly configured region and agent endpoint per provisioning worker. It does not add multi-host placement, host registration/enrollment, VM networking orchestration, cloud-init, snapshots, live migration, or image distribution. Host-agent CA/certificates are provisioned out-of-band and must be rotated by an operator.
 
 ## Compute metadata contract
 
@@ -188,9 +188,9 @@ The integration test creates and then deletes a test domain. Run it only on a de
 - Use firewall rules to allow port 9443 only from provisioning-worker nodes. Rotate/revoke client certificates when workers are decommissioned.
 - Provider errors are divided into permanent validation/contract errors (HTTP 422) and retryable operation errors (HTTP 503). The existing worker applies bounded backoff and dead-letter policy.
 
-## Phase 2.1 — host registration and placement
+## Host registration and placement
 
-Phase 2.1 adds an organization-owned host registry and a periodic capacity reporter. The host-agent service can report to the control plane when `HOST_AGENT_CONTROL_PLANE_URL`, `HOST_AGENT_ID`, and `HOST_AGENT_ENROLLMENT_TOKEN` are configured together. The one-time token is issued by the organization host-registration API; the database stores only its SHA-256 digest. See the [host registration and placement guide](../compute/host-registration-and-placement.md) for registration, heartbeat, capacity headroom, dynamic worker configuration, and rollback constraints.
+The platform includes an organization-owned host registry and a periodic capacity reporter. The host-agent service can report to the control plane when `HOST_AGENT_CONTROL_PLANE_URL`, `HOST_AGENT_ID`, and `HOST_AGENT_ENROLLMENT_TOKEN` are configured together. The one-time token is issued by the organization host-registration API; the database stores only its SHA-256 digest. See the [host registration and placement guide](../compute/host-registration-and-placement.md) for registration, heartbeat, capacity headroom, dynamic worker configuration, and rollback constraints.
 
-Dynamic placement is opt-in with `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true`. Keep the Phase 2.0 static endpoint, region, CA and worker client certificate configured as a legacy deletion fallback for resources created before placement reservations existed. A host is eligible only when it is online, has a heartbeat and capacity snapshot no older than 90 seconds, belongs to the resource organization, and matches the requested region. Hosts are organization-dedicated in this phase; no cross-tenant shared host pool or automatic VM failover is implemented.
+Dynamic placement is opt-in with `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true`. Keep the static endpoint, region, CA and worker client certificate configured as a legacy deletion fallback for resources created before placement reservations existed. A host is eligible only when it is online, has a heartbeat and capacity snapshot no older than 90 seconds, belongs to the resource organization, and matches the requested region. Hosts are organization-dedicated; no cross-tenant shared host pool or automatic VM failover is implemented.
 

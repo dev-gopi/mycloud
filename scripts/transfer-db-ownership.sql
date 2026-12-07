@@ -44,8 +44,8 @@ REVOKE mycloud_rls FROM mycloud_owner;
 -- mycloud_app to the non-login owner role.
 REASSIGN OWNED BY mycloud_app TO mycloud_owner;
 
--- The two authorization lookup functions must execute with
--- the tightly restricted BYPASSRLS role.
+-- Authorization and RLS predicate functions execute with the
+-- tightly restricted BYPASSRLS helper role, which has narrow SELECT grants.
 ALTER FUNCTION app_private.has_organization_permission(uuid, text)
     OWNER TO mycloud_rls;
 
@@ -53,6 +53,8 @@ ALTER FUNCTION app_private.has_project_permission(uuid, uuid, text)
     OWNER TO mycloud_rls;
 
 ALTER FUNCTION app_private.is_active_organization_member(uuid)
+    OWNER TO mycloud_rls;
+ALTER FUNCTION app_private.is_active_organization_member_for_project(uuid, uuid, uuid)
     OWNER TO mycloud_rls;
 ALTER FUNCTION app_private.is_organization_creator(uuid)
     OWNER TO mycloud_rls;
@@ -88,7 +90,7 @@ ALTER FUNCTION app_private.guard_invitation_recipient_update()
     OWNER TO mycloud_rls;
 
 -- Grant the RLS helper only the schema access and reads
--- required by those two functions.
+-- required by the SECURITY DEFINER predicate functions.
 GRANT USAGE ON SCHEMA
     app_private, identity, tenancy, iam
 TO mycloud_rls;
@@ -346,6 +348,7 @@ BEGIN
               'has_organization_permission',
               'has_project_permission',
               'is_active_organization_member',
+              'is_active_organization_member_for_project',
               'is_organization_creator',
               'can_manage_organization',
               'can_update_organization',
@@ -370,7 +373,24 @@ BEGIN
         RAISE EXCEPTION 'A SECURITY DEFINER authorization helper has an unexpected owner or security mode';
     END IF;
 
-    -- Phase 1.7 adds one narrow app_private SECURITY DEFINER predicate.
+    -- Invitation extension must remain owned by mycloud_owner.
+    -- The original can_invite_organization_role stays owned by mycloud_rls;
+    -- migrations must not attempt to replace that BYPASSRLS-owned function.
+    IF to_regprocedure('app_private.can_invite_security_auditor(uuid,uuid)') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+           FROM pg_proc p
+           JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'app_private'
+             AND p.proname = 'can_invite_security_auditor'
+             AND p.proowner = 'mycloud_owner'::regrole
+             AND p.prosecdef
+             AND array_position(p.proconfig, 'search_path=pg_catalog') IS NOT NULL
+       ) THEN
+        RAISE EXCEPTION 'can_invite_security_auditor must be a fixed-search-path SECURITY DEFINER owned by mycloud_owner';
+    END IF;
+
+    -- Metering adds one narrow app_private SECURITY DEFINER predicate.
     -- It must remain owned by mycloud_owner, not the BYPASSRLS helper role.
     IF to_regprocedure('app_private.can_ingest_project_usage(uuid,uuid)') IS NOT NULL
        AND NOT EXISTS (
@@ -429,7 +449,7 @@ BEGIN
         END IF;
     END IF;
 
-    -- Phase 1.8 inventory transition and RLS predicates must remain fixed-path
+    -- Inventory transition and RLS predicates must remain fixed-path
     -- SECURITY DEFINER functions owned by the non-login object owner.
     IF to_regprocedure('inventory.transition_resource(uuid,uuid,uuid,uuid,text,text,text)') IS NOT NULL
        AND NOT EXISTS (
@@ -449,7 +469,7 @@ BEGIN
        ) THEN
         RAISE EXCEPTION 'inventory.record_lifecycle_event must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
     END IF;
-    -- Phase 1.9 queue functions are the only inventory control-plane surface
+    -- Provisioning queue functions are the only inventory control-plane surface
     -- exposed to the worker. The worker receives EXECUTE, never table access.
     IF to_regprocedure('platform.enqueue_provisioning_job(uuid,uuid,uuid,uuid,text)') IS NOT NULL
        AND NOT EXISTS (
@@ -538,7 +558,7 @@ BEGIN
        )) THEN
         RAISE EXCEPTION 'inventory RLS predicates must be fixed-search-path SECURITY DEFINER owned by mycloud_owner';
     END IF;
-    -- Phase 2.1 compute controls: runtime access is limited to host metadata,
+    -- Compute controls: runtime access is limited to host metadata,
     -- authenticated heartbeat, and a single worker placement function.
     IF to_regclass('compute.hosts') IS NOT NULL THEN
         IF NOT has_schema_privilege('mycloud_app','compute','USAGE')

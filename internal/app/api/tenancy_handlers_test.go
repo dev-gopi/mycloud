@@ -69,7 +69,15 @@ func (fakeTenancyService) GetProject(context.Context, string, string) (tenancy.P
 
 func newTenancyTestRouter() http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, nil, nil, allowIAMAuthorizer())
+	return NewRouter(RouterDeps{
+		Logger:         logger,
+		DB:             fakeReadiness{},
+		Version:        "test",
+		Verifier:       fakeTokenVerifier{},
+		Users:          fakeUserSynchronizer{},
+		TenancyService: fakeTenancyService{},
+		Authorizer:     allowIAMAuthorizer(),
+	})
 }
 
 func TestCreateOrganizationRequiresAuthentication(t *testing.T) {

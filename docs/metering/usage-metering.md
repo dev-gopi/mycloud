@@ -1,8 +1,8 @@
-# Phase 1.7 — Resource usage metering and accounting
+# Resource usage metering and accounting
 
 ## Scope and accounting boundary
 
-Phase 1.7 adds the first resource measurement pipeline: an append-only usage event log, idempotent ingestion, trigger-maintained hourly counter aggregates, latest-value gauge projections, and project-level comparison with the quota allocation ledger.
+The metering module provides the resource measurement pipeline: an append-only usage event log, idempotent ingestion, trigger-maintained hourly counter aggregates, latest-value gauge projections, and project-level comparison with the quota allocation ledger.
 
 Metering is deliberately separate from `quotas.usage`:
 
@@ -12,7 +12,7 @@ Metering is deliberately separate from `quotas.usage`:
 - `metering.current_usage` is a derived gauge projection, latest per stable `source_id`.
 - Reconciliation reports differences. It does not rewrite quota counters, create reservations, or commit/release resources.
 
-No price, currency, invoice, or billing calculation is performed in this phase.
+No price, currency, invoice, or billing calculation is performed by the metering module.
 
 ## Measurement contract
 
@@ -53,7 +53,7 @@ The catalogue is read-only to the runtime API. Adding or changing a metric requi
 
 ## API and authorization
 
-The Phase 1.7 endpoints require an OIDC bearer token and project IAM authorization:
+The metering endpoints require an OIDC bearer token and project IAM authorization:
 
 - `POST /api/v1/organizations/{organizationID}/projects/{projectID}/usage-events` — requires project `usage.ingest` (granted to project administrators only).
 - `GET /api/v1/organizations/{organizationID}/projects/{projectID}/metering/hourly?metric_key=...&from=...&to=...` — requires project `usage.read`.
@@ -96,7 +96,7 @@ Example current gauge event:
 - Runtime roles cannot write projection tables directly.
 - Usage events, hourly projections and current projections use forced PostgreSQL RLS. Queries are transaction-scoped through `dbscope`.
 - A project `usage.ingest` permission is required for insertion. Existing `usage.read` controls reports.
-- The API ingestion route is intended for trusted control-plane integrations and project administrators. `source_id` is an idempotency/partition identifier, not an authentication credential. Host-agent identity enrollment, mTLS and direct host-agent ingestion are not implemented by Phase 1.7.
+- The API ingestion route is intended for trusted control-plane integrations and project administrators. `source_id` is an idempotency/partition identifier, not an authentication credential. Host-agent identity enrollment, mTLS and direct host-agent ingestion are handled separately by the compute and host-agent modules.
 - Ingestion is allowed only while the project is active. The database RLS predicate independently checks the project status and project `usage.ingest` permission.
 
 ## Reconciliation

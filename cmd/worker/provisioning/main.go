@@ -70,7 +70,7 @@ func main() {
 	var workerStore provisioning.Store = provisioning.NewPostgresStore(pool)
 	if !libvirtConfig.DynamicPlacement {
 		// Embedding only the Store interface deliberately hides ResolvePlacement,
-		// preserving Phase 2.0 single-agent behavior until scheduling is enabled.
+		// preserving single-agent behavior until dynamic placement is enabled.
 		workerStore = storeWithoutPlacement{Store: workerStore}
 	}
 	worker, err := provisioning.NewWorker(workerStore, registry, logger, workerConfig)

@@ -16,7 +16,7 @@ type fakeReadiness struct{ err error }
 func (f fakeReadiness) Ping(context.Context) error { return f.err }
 
 func TestHealthz(t *testing.T) {
-	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test", nil, nil, nil, nil, nil, nil)
+	router := NewRouter(RouterDeps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: fakeReadiness{}, Version: "test"})
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
@@ -26,7 +26,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestReadyzUnavailableWhenDatabaseFails(t *testing.T) {
-	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{err: errors.New("database unavailable")}, "test", nil, nil, nil, nil, nil, nil)
+	router := NewRouter(RouterDeps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: fakeReadiness{err: errors.New("database unavailable")}, Version: "test"})
 	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
@@ -36,7 +36,7 @@ func TestReadyzUnavailableWhenDatabaseFails(t *testing.T) {
 }
 
 func TestOpenAPIRoute(t *testing.T) {
-	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test", nil, nil, nil, nil, nil, nil)
+	router := NewRouter(RouterDeps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: fakeReadiness{}, Version: "test"})
 
 	req := httptest.NewRequest(http.MethodGet, "/openapi.yaml", nil)
 	res := httptest.NewRecorder()
@@ -50,7 +50,7 @@ func TestOpenAPIRoute(t *testing.T) {
 }
 
 func TestEmbeddedConsoleRoutes(t *testing.T) {
-	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), fakeReadiness{}, "test", nil, nil, nil, nil, nil, nil)
+	router := NewRouter(RouterDeps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: fakeReadiness{}, Version: "test"})
 
 	for _, test := range []struct {
 		path        string

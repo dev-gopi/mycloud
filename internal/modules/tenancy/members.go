@@ -9,6 +9,7 @@ type OrganizationMember struct {
 	Email       string    `json:"email,omitempty"`
 	DisplayName string    `json:"display_name,omitempty"`
 	Status      string    `json:"status"`
+	IsRootUser  bool      `json:"is_root_user"`
 	Roles       []string  `json:"roles"`
 	JoinedAt    time.Time `json:"joined_at"`
 	CreatedAt   time.Time `json:"created_at"`

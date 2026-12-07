@@ -194,6 +194,12 @@ WHERE r.scope_type = 'organization' AND r.role_key = $4
 		return InvitationAcceptance{}, errors.New("invitation organization role no longer exists")
 	}
 
+	if err := recordAuditEvent(ctx, tx, organizationID, userID, userID, "organization.invitation.accepted", map[string]any{
+		"invitation_id": invitationID, "email": invitationEmail, "role_key": roleKey, "invited_by_user_id": inviterID,
+	}); err != nil {
+		return InvitationAcceptance{}, err
+	}
+
 	var acceptedAt time.Time
 	err = tx.QueryRow(ctx, `
 UPDATE tenancy.invitations

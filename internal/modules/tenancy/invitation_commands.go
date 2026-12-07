@@ -170,6 +170,11 @@ WHERE id = $1::uuid AND status = 'pending'
 	if err := insertInvitationOutbox(ctx, tx, current, "organization.invitation.resent", tokenHash, secret); err != nil {
 		return Invitation{}, fmt.Errorf("insert resend outbox event: %w", err)
 	}
+	if err := recordAuditEvent(ctx, tx, organizationID, actorUserID, "", "organization.invitation.resent", map[string]any{
+		"invitation_id": invitationID, "email": current.Email, "role_key": current.RoleKey, "expires_at": current.ExpiresAt,
+	}); err != nil {
+		return Invitation{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return Invitation{}, fmt.Errorf("commit resend invitation transaction: %w", err)
 	}

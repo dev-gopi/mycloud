@@ -13,7 +13,7 @@
 
   const state = {
     config: null, discovery: null, user: null, organizations: [], organization: null,
-    projects: [], project: null, page: 'overview', members: [], invitations: [],
+    projects: [], project: null, page: 'overview', members: [], invitations: [], projectMembers: [], auditEvents: [], auditFilters: {},
     hosts: [], resources: [], quotas: [], usage: null, loading: false,
     menuOpen: false, mobileOpen: false, onboarding: false,
   };
@@ -25,6 +25,7 @@
     team: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20"/>',
     compute: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 6.5h.01M7 17.5h.01M17 6.5h1M17 17.5h1"/>',
     quotas: '<path d="M4 19V5M4 19h17M8 15v-4M13 15V7M18 15V3"/>',
+    audit: '<path d="M4 19V5M4 19h17M7 15l3-4 3 2 5-7"/><circle cx="18" cy="6" r="1.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.8-.6a8 8 0 0 1-1.5.9l-.3 1.9h-2.8l-.3-1.9a8 8 0 0 1-1.5-.9l-1.8.6-1.4-2.4L7.5 15a8 8 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.8.6a8 8 0 0 1 1.5-.9l.3-1.9h2.8l.3 1.9a8 8 0 0 1 1.5.9l1.8-.6 1.4 2.4-1.4 1.1a8 8 0 0 1-.1 1.8Z"/>',
   };
 
@@ -234,10 +235,10 @@
           <div class="feature-pills"><span class="feature-pill">Organization IAM</span><span class="feature-pill">KVM / libvirt compute</span><span class="feature-pill">Resource lifecycle</span><span class="feature-pill">Quota management</span></div>
         </div>
         <div class="login-card">
-          <h2>Welcome to MyCloud</h2><p>Use your MyCloud identity to open the control panel.</p>
+          <h2>Welcome to MyCloud</h2><p>Use your MyCloud identity to open the control panel. New users can create an account with email verification.</p>
           ${message ? `<div class="error-box">${esc(message)}</div>` : ''}${invitation}
           <div class="login-buttons"><button class="btn btn-primary" data-action="login">Sign in</button><button class="btn btn-secondary" data-action="register">Create account</button></div>
-          <p class="login-note">Identity and passwords are managed by Keycloak. MyCloud never receives or stores your password. New accounts must verify their email before accepting organization invitations.</p>
+          <p class="login-note">Identity and passwords are managed by Keycloak. MyCloud never receives or stores your password. Self-registration is enabled; verify your email before accepting an IAM invitation. For local development, registration emails are available in Mailpit at <span class="mono">127.0.0.1:8025</span>.</p>
         </div>
       </section>`;
   }
@@ -245,10 +246,10 @@
   function renderOnboarding() {
     app.innerHTML = `<div class="onboarding"><div class="onboarding-card panel">
       <div class="brand-row" style="padding:0 0 22px"><div class="brand-mark">M</div><div><div class="brand-word" style="color:#172033">MyCloud</div><div class="brand-caption" style="color:#8190a5">CLOUD CONTROL PLANE</div></div></div>
-      <div class="eyebrow">WORKSPACE SETUP</div><h1>Create your first organization</h1>
-      <p>Your organization is the IAM, billing and resource ownership boundary. You can create projects and invite team members after setup.</p>
-      <div class="onboarding-steps"><div class="step-card"><div class="step-num">01</div><div class="step-title">Create organization</div><div class="step-desc">Establish your cloud workspace and owner identity.</div></div><div class="step-card"><div class="step-num">02</div><div class="step-title">Create a project</div><div class="step-desc">Separate workloads and resource access.</div></div><div class="step-card"><div class="step-num">03</div><div class="step-title">Invite your team</div><div class="step-desc">Invite additional IAM users by verified email.</div></div></div>
-      <form data-form="create-organization"><div class="form-grid"><label class="field"><span>Organization name</span><input name="name" required maxlength="100" placeholder="Acme Cloud" autocomplete="organization"></label><label class="field"><span>Organization slug</span><input name="slug" required maxlength="63" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="acme-cloud"></label></div><div class="form-actions"><button class="btn btn-primary" type="submit">Create organization</button></div></form>
+      <div class="eyebrow">ACCOUNT SETUP</div><h1>Create your MyCloud account</h1>
+      <p>This first organization is your cloud account boundary. You become its protected Account root user, with full control to invite IAM users and grant organization or project permissions.</p>
+      <div class="onboarding-steps"><div class="step-card"><div class="step-num">01</div><div class="step-title">Create cloud account</div><div class="step-desc">You become the protected Account root user.</div></div><div class="step-card"><div class="step-num">02</div><div class="step-title">Create a project</div><div class="step-desc">Separate workloads and resource access.</div></div><div class="step-card"><div class="step-num">03</div><div class="step-title">Invite IAM users</div><div class="step-desc">Grant each user only the roles and project access they need.</div></div></div>
+      <form data-form="create-organization"><div class="form-grid"><label class="field"><span>Organization name</span><input name="name" required maxlength="100" placeholder="Acme Cloud" autocomplete="organization"></label><label class="field"><span>Organization slug</span><input name="slug" required maxlength="63" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="acme-cloud"></label></div><div class="form-actions"><button class="btn btn-primary" type="submit">Create account</button></div></form>
       <p class="login-note">Signed in as ${esc(state.user?.email || state.user?.display_name || 'MyCloud user')} · <button class="btn btn-ghost btn-small" type="button" data-action="logout">Sign out</button></p>
     </div></div>`;
   }
@@ -262,7 +263,7 @@
       <aside class="sidebar ${state.mobileOpen ? 'open' : ''}" id="sidebar">
         <div class="brand-row"><div class="brand-mark">M</div><div><div class="brand-word">MyCloud</div><div class="brand-caption">CLOUD CONTROL PLANE</div></div></div>
         <div class="workspace-label">Workspace</div><div class="nav-group">${navItem('overview','Overview','overview')}${navItem('projects','Projects','projects')}${navItem('resources','Resources','resources')}</div>
-        <div class="workspace-label">Access & infrastructure</div><div class="nav-group">${navItem('team','Team & IAM','team')}${navItem('compute','Compute hosts','compute')}${navItem('quotas','Quotas & usage','quotas')}</div>
+        <div class="workspace-label">Access & infrastructure</div><div class="nav-group">${navItem('team','Team & IAM','team')}${navItem('audit','Audit history','audit')}${navItem('compute','Compute hosts','compute')}${navItem('quotas','Quotas & usage','quotas')}</div>
         <div class="nav-spacer"></div><div class="sidebar-bottom"><span class="online-dot"></span>MyCloud API console<br><span>Local control plane · ${esc(state.config.app_name)}</span></div>
       </aside><div class="mobile-overlay ${state.mobileOpen ? 'show' : ''}" data-action="mobile-close"></div>
       <section class="main-shell"><header class="topbar"><div class="top-left"><button class="icon-button mobile-menu" data-action="mobile-toggle">☰</button><span class="breadcrumb">MyCloud <span style="color:#c2cad5">/</span> ${esc(pageLabel())}</span></div><div class="top-right">
@@ -271,7 +272,7 @@
       </div></header><main class="content">${content}<div class="footer-note">MyCloud Control Plane · API-backed console · Local development</div></main></section></div>`;
   }
 
-  function pageLabel() { return ({ overview: 'Overview', projects: 'Projects', resources: 'Resources', team: 'Team & IAM', compute: 'Compute hosts', quotas: 'Quotas & usage', account: 'Account' })[state.page] || 'Overview'; }
+  function pageLabel() { return ({ overview: 'Overview', projects: 'Projects', resources: 'Resources', team: 'Team & IAM', audit: 'Audit history', compute: 'Compute hosts', quotas: 'Quotas & usage', account: 'Account' })[state.page] || 'Overview'; }
   function pageHead(title, subtitle, action = '') { return `<div class="page-head"><div><div class="eyebrow">${esc(state.organization?.name || 'MyCloud workspace')}</div><h1 class="page-title">${title}</h1><p class="page-subtitle">${subtitle}</p></div><div class="button-row">${action}</div></div>`; }
   function panel(title, body, note = '') { return `<section class="panel"><div class="panel-head"><div><h3 class="panel-title">${title}</h3>${note ? `<div class="panel-note">${note}</div>` : ''}</div></div><div class="panel-body">${body}</div></section>`; }
   function statusBadge(value) { const normalized = String(value || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, ''); return `<span class="status status-${esc(normalized)}">${esc(human(value))}</span>`; }
@@ -293,6 +294,7 @@
         case 'projects': content = await pageProjects(); break;
         case 'resources': content = await pageResources(); break;
         case 'team': content = await pageTeam(); break;
+        case 'audit': content = await pageAudit(); break;
         case 'compute': content = await pageCompute(); break;
         case 'quotas': content = await pageQuotas(); break;
         case 'account': content = pageAccount(); break;
@@ -347,27 +349,99 @@
   }
 
   async function pageTeam() {
-    const [members, invites] = await Promise.all([
-      api(`${orgBase()}/members?page_size=100`), api(`${orgBase()}/invitations?page_size=100`),
+    const [memberResult, inviteResult, projectResult] = await Promise.all([
+      api(`${orgBase()}/members?page_size=100`).then((value) => ({ value })).catch((error) => ({ error })),
+      api(`${orgBase()}/invitations?page_size=100`).then((value) => ({ value })).catch((error) => ({ error })),
+      state.project
+        ? api(`${orgBase()}/projects/${encodeURIComponent(state.project.id)}/members?page_size=100`).then((value) => ({ value })).catch((error) => ({ error }))
+        : Promise.resolve({ value: { items: [] } }),
     ]);
-    state.members = members.items || [];
-    state.invitations = invites.items || [];
-    const rows = state.members.map((m) => `<tr><td><span class="strong">${esc(m.display_name || m.email || m.user_id)}</span><div class="muted">${esc(m.email || m.user_id)}</div></td><td>${(m.roles || []).map((role) => `<span class="status">${esc(role)}</span>`).join(' ')}</td><td>${statusBadge(m.status)}</td><td>${fmtDate(m.joined_at || m.created_at)}</td><td><button class="btn btn-secondary btn-small" data-action="change-role" data-user="${esc(m.user_id)}" data-email="${esc(m.email || '')}" data-roles="${esc((m.roles || []).join(','))}">Role</button> ${m.status === 'active' ? `<button class="btn btn-danger btn-small" data-action="member-status" data-user="${esc(m.user_id)}" data-status="suspended">Suspend</button>` : m.status === 'suspended' ? `<button class="btn btn-secondary btn-small" data-action="member-status" data-user="${esc(m.user_id)}" data-status="reactivated">Reactivate</button>` : ''}</td></tr>`).join('');
-    const inviteRows = state.invitations.map((i) => `<tr><td>${esc(i.email)}</td><td>${esc(i.role_key)}</td><td>${statusBadge(i.status)}</td><td>${fmtDate(i.expires_at)}</td><td><button class="btn btn-secondary btn-small" data-action="resend-invite" data-id="${esc(i.id)}">Resend</button></td></tr>`).join('');
-    return `${pageHead('Team & IAM', 'Manage organization members, invitations and assigned roles.', `<button class="btn btn-primary" data-action="invite-member">＋ Invite member</button>`)}<div class="notice">IAM sub-users join through an email invitation. They create or sign in to their own Keycloak identity, verify the invited email, and accept the one-time invitation. MyCloud does not create or distribute passwords.</div><div class="grid section-grid">${panel('Organization members', `<div class="table-wrap"><table class="data-table"><thead><tr><th>User</th><th>Roles</th><th>Status</th><th>Joined</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="empty-row">No members found.</td></tr>`}</tbody></table></div>`, `${state.members.length} members`)}${panel('Pending invitations', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Expires</th><th></th></tr></thead><tbody>${inviteRows || `<tr><td colspan="5" class="empty-row">No invitations found.</td></tr>`}</tbody></table></div>`, `${state.invitations.length} invitations`)}</div>`;
+
+    const canReadOrganizationIAM = Boolean(memberResult.value && inviteResult.value);
+    state.members = memberResult.value?.items || [];
+    state.invitations = inviteResult.value?.items || [];
+    state.projectMembers = projectResult.value?.items || [];
+    const self = state.members.find((member) => member.user_id === state.user?.id);
+    const projectSelf = state.projectMembers.find((member) => member.user_id === state.user?.id);
+    const canManageOrganizationIAM = canReadOrganizationIAM && Boolean(
+      self?.is_root_user || self?.roles?.includes('owner') || self?.roles?.includes('admin')
+    );
+    const canGrantAuditor = Boolean(self?.is_root_user || self?.roles?.includes('owner'));
+    const canManageProjectIAM = canManageOrganizationIAM || Boolean(projectSelf?.roles?.includes('admin'));
+
+    const rows = state.members.map((m) => {
+      const root = Boolean(m.is_root_user);
+      const targetIsAdmin = (m.roles || []).includes('admin');
+      const actions = root
+        ? '<span class="status status-active">Protected root</span>'
+        : !canManageOrganizationIAM || (targetIsAdmin && !canGrantAuditor)
+          ? '<span class="muted">View only</span>'
+          : `<button class="btn btn-secondary btn-small" data-action="change-role" data-user="${esc(m.user_id)}" data-email="${esc(m.email || '')}" data-roles="${esc((m.roles || []).join(','))}" data-can-audit="${canGrantAuditor ? 'true' : 'false'}" data-can-admin="${canGrantAuditor ? 'true' : 'false'}">Role</button> ${m.status === 'active' ? `<button class="btn btn-danger btn-small" data-action="member-status" data-user="${esc(m.user_id)}" data-status="suspended">Suspend</button><button class="btn btn-danger btn-small" data-action="member-remove" data-user="${esc(m.user_id)}">Remove</button>` : m.status === 'suspended' ? `<button class="btn btn-secondary btn-small" data-action="member-status" data-user="${esc(m.user_id)}" data-status="reactivated">Reactivate</button><button class="btn btn-danger btn-small" data-action="member-remove" data-user="${esc(m.user_id)}">Remove</button>` : ''}`;
+      return `<tr><td><span class="strong">${esc(m.display_name || m.email || m.user_id)}</span><div class="muted">${esc(m.email || m.user_id)}</div>${root ? '<div class="muted">Original account creator · cannot be removed or demoted</div>' : ''}</td><td>${(m.roles || []).map((role) => `<span class="status">${esc(role)}</span>`).join(' ')}</td><td>${statusBadge(m.status)}</td><td>${fmtDate(m.joined_at || m.created_at)}</td><td>${actions}</td></tr>`;
+    }).join('');
+    const inviteRows = state.invitations.map((i) => `<tr><td>${esc(i.email)}</td><td>${esc(i.role_key)}</td><td>${statusBadge(i.status)}</td><td>${fmtDate(i.expires_at)}</td><td>${canManageOrganizationIAM && i.status === 'pending' ? `<button class="btn btn-secondary btn-small" data-action="resend-invite" data-id="${esc(i.id)}">Resend</button><button class="btn btn-danger btn-small" data-action="revoke-invite" data-id="${esc(i.id)}">Revoke</button>` : ''}</td></tr>`).join('');
+
+    const projectRows = state.projectMembers.map((m) => {
+      const actions = m.is_project_creator
+        ? '<span class="status status-active">Project creator</span>'
+        : !canManageProjectIAM
+          ? '<span class="muted">View only</span>'
+          : `<button class="btn btn-secondary btn-small" data-action="project-member-role" data-user="${esc(m.user_id)}" data-email="${esc(m.email || '')}" data-roles="${esc((m.roles || []).join(','))}">Role</button> ${m.status === 'active' ? `<button class="btn btn-danger btn-small" data-action="project-member-status" data-user="${esc(m.user_id)}" data-status="suspended">Suspend</button>` : m.status === 'suspended' ? `<button class="btn btn-secondary btn-small" data-action="project-member-status" data-user="${esc(m.user_id)}" data-status="reactivated">Reactivate</button>` : ''} <button class="btn btn-danger btn-small" data-action="project-member-remove" data-user="${esc(m.user_id)}">Remove</button>`;
+      return `<tr><td><span class="strong">${esc(m.display_name || m.email || m.user_id)}</span><div class="muted">${esc(m.email || m.user_id)}</div></td><td>${(m.roles || []).map((role) => `<span class="status">${esc(role)}</span>`).join(' ')}</td><td>${statusBadge(m.status)}</td><td>${actions}</td></tr>`;
+    }).join('');
+
+    const orgPanel = canReadOrganizationIAM
+      ? `<div class="grid section-grid">${panel('Organization IAM users', `<div class="table-wrap"><table class="data-table"><thead><tr><th>User</th><th>Organization roles</th><th>Status</th><th>Joined</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty-row">No members found.</td></tr>'}</tbody></table></div>`, `${state.members.length} users`)}${panel('Pending invitations', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Expires</th><th></th></tr></thead><tbody>${inviteRows || '<tr><td colspan="5" class="empty-row">No invitations found.</td></tr>'}</tbody></table></div>`, `${state.invitations.length} invitations`)}</div>`
+      : '<div class="notice">Your current role does not include organization member or invitation listing. A project administrator can still manage the members of a project they administer below. Ask the Account root or an organization admin to manage IAM invitations.</div>';
+
+    const projectPanel = state.project
+      ? panel(`Project access · ${esc(state.project.name)}`, `<div class="table-wrap"><table class="data-table"><thead><tr><th>User</th><th>Project roles</th><th>Status</th><th></th></tr></thead><tbody>${rowsForProject(projectRows, projectResult.error)}</tbody></table></div>`, `${canManageOrganizationIAM ? '<button class="btn btn-secondary btn-small" data-action="project-member-add">＋ Add existing organization user</button> · ' : ''}Project roles are independent of organization roles. ${canManageOrganizationIAM ? 'Invite users at organization level first, then grant project access.' : 'New users must first be invited to the organization by its root/admin.'}`)
+      : panel('Project access', '<div class="inline-empty">Create or select a project before assigning project-scoped roles.</div>');
+
+    const invitationButton = canManageOrganizationIAM
+      ? '<button class="btn btn-primary" data-action="invite-member">＋ Invite IAM user</button>'
+      : '';
+    const rootNote = canManageOrganizationIAM
+      ? 'The first user who creates this organization is its protected Account root. Root and organization admins can invite IAM users. The root alone can grant the security-auditor role.'
+      : 'Project access is managed separately from organization membership. The Account root or an organization admin controls organization invitations.';
+    return `${pageHead('Team & IAM', 'Manage account users, organization roles and project-scoped permissions.', invitationButton)}<div class="notice">${rootNote} Each invited user signs in with their own Keycloak identity; passwords are never shared. Invitation acceptance requires the invited email to be verified.</div>${orgPanel}<div style="height:16px"></div>${projectPanel}`;
+  }
+
+  function rowsForProject(projectRows, error) {
+    if (error) return '<tr><td colspan="4" class="empty-row">Your current role does not include project member management.</td></tr>';
+    return projectRows || '<tr><td colspan="4" class="empty-row">No project-specific members. Add active organization members and assign least-privilege project roles.</td></tr>';
+  }
+
+  async function pageAudit() {
+    const filters = state.auditFilters || {};
+    const query = new URLSearchParams({ page_size: '50' });
+    for (const key of ['actor_user_id', 'target_user_id', 'action', 'from', 'to']) {
+      if (filters[key]) query.set(key, filters[key]);
+    }
+    if (filters.page_token) query.set('page_token', filters.page_token);
+    const page = await api(`${orgBase()}/audit-events?${query.toString()}`);
+    state.auditEvents = filters.page_token
+      ? [...state.auditEvents, ...(page.items || [])]
+      : (page.items || []);
+    const rows = state.auditEvents.map((event) => {
+      const details = Object.entries(event.metadata || {}).map(([key, value]) => `${human(key)}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' · ');
+      return `<tr><td>${fmtDate(event.occurred_at)}</td><td><span class="strong">${esc(event.action)}</span><div class="muted">${esc(event.source)}</div></td><td class="mono">${esc(event.actor_user_id || 'system')}</td><td class="mono">${esc(event.target_user_id || '—')}</td><td>${esc(details || event.resource_id || event.project_id || '—')}</td></tr>`;
+    }).join('');
+    const filtersForm = `<form data-form="audit-filter" class="form-grid"><label class="field"><span>Action</span><input name="action" value="${esc(filters.action || '')}" placeholder="organization.invitation.created"></label><label class="field"><span>Actor user ID</span><input name="actor_user_id" value="${esc(filters.actor_user_id || '')}" placeholder="UUID"></label><label class="field"><span>Target user ID</span><input name="target_user_id" value="${esc(filters.target_user_id || '')}" placeholder="UUID"></label><label class="field"><span>From (RFC3339)</span><input name="from" value="${esc(filters.from || '')}" placeholder="2026-12-01T00:00:00Z"></label><label class="field"><span>To (RFC3339)</span><input name="to" value="${esc(filters.to || '')}" placeholder="2026-12-07T23:59:59Z"></label><div class="form-actions"><button class="btn btn-primary" type="submit">Apply filters</button><button class="btn btn-secondary" type="button" data-action="audit-clear">Clear</button></div></form>`;
+    return `${pageHead('Audit history', 'Read-only, append-only history for IAM changes, invitations and resource lifecycle operations.', '<button class="btn btn-secondary" data-action="refresh">↻ Refresh</button>')}${panel('Filter events', filtersForm, 'Only users with audit.events.read can view this organization-wide history.')}${panel('Organization activity', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Action / source</th><th>Actor</th><th>Target</th><th>Details</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty-row">No audit events match these filters.</td></tr>'}</tbody></table></div>${page.next_page_token ? '<div class="form-actions"><button class="btn btn-secondary" data-action="audit-next" data-token="'+esc(page.next_page_token)+'">Load more</button></div>' : ''}`, `${state.auditEvents.length} events loaded`)}`;
   }
 
   async function pageCompute() {
     const result = await api(`${orgBase()}/compute/hosts`);
     state.hosts = result.items || [];
     const rows = state.hosts.map((host) => `<tr><td><span class="strong">${esc(host.name)}</span><div class="muted mono">${esc(host.server_name)}</div></td><td>${esc(host.region)}</td><td>${statusBadge(host.status)}</td><td>${fmtNumber(host.capacity?.available_vcpus)} / ${fmtNumber(host.capacity?.total_vcpus)} vCPU</td><td>${fmtNumber(host.capacity?.available_memory_mib)} / ${fmtNumber(host.capacity?.total_memory_mib)} MiB</td><td>${fmtDate(host.last_heartbeat_at)}</td><td><button class="btn btn-secondary btn-small" data-action="host-status" data-id="${esc(host.id)}" data-status="${esc(host.status)}">Status</button></td></tr>`).join('');
-    return `${pageHead('Compute hosts', 'Register hypervisor hosts and inspect their reported capacity.', `<button class="btn btn-primary" data-action="register-host">＋ Register host</button>`)}<div class="notice warn">A host must run the Phase 2.1 host-agent binary with a valid TLS certificate and enrollment token. Registering a host here does not install or start the agent.</div>${panel('Compute fleet', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Host</th><th>Region</th><th>Status</th><th>Available / total CPU</th><th>Available / total memory</th><th>Last heartbeat</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty-row">No compute hosts registered for this organization.</td></tr>`}</tbody></table></div>`, `${state.hosts.filter((h) => h.status === 'online').length} online · ${state.hosts.length} total`)}`;
+    return `${pageHead('Compute hosts', 'Register hypervisor hosts and inspect their reported capacity.', `<button class="btn btn-primary" data-action="register-host">＋ Register host</button>`)}<div class="notice warn">A host must run the host-agent binary with a valid TLS certificate and enrollment token. Registering a host here does not install or start the agent.</div>${panel('Compute fleet', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Host</th><th>Region</th><th>Status</th><th>Available / total CPU</th><th>Available / total memory</th><th>Last heartbeat</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty-row">No compute hosts registered for this organization.</td></tr>`}</tbody></table></div>`, `${state.hosts.filter((h) => h.status === 'online').length} online · ${state.hosts.length} total`)}`;
   }
 
   async function pageQuotas() {
-    const [quotas, usage] = await Promise.all([api(`${orgBase()}/quotas`), api(`${orgBase()}/usage`).catch(() => null)]);
+    const quotas = await api(`${orgBase()}/quotas`);
     state.quotas = quotas.items || [];
-    state.usage = usage;
+    state.usage = null;
     const cards = state.quotas.map((q) => {
       const limit = q.effective_limit ?? q.organization_limit ?? q.project_limit;
       const allocated = Number(q.allocated ?? q.organization_allocated ?? 0);
@@ -376,7 +450,7 @@
       const pct = limit && Number(limit) > 0 ? Math.min(100, (current / Number(limit)) * 100) : 0;
       return `<div class="quota-card"><div class="quota-name">${esc(q.description || q.resource_key)}</div><div class="quota-caption">${esc(q.resource_key)} · ${esc(q.unit)}</div><div class="quota-number"><strong>${fmtNumber(current)}</strong><span>/ ${limit == null ? 'not configured' : fmtNumber(limit)}</span></div><div class="progress"><span style="width:${pct.toFixed(1)}%"></span></div><div class="quota-foot"><span>${fmtNumber(allocated)} allocated</span><span>${fmtNumber(reserved)} reserved</span></div><div class="quota-actions"><button class="btn btn-secondary btn-small" data-action="set-quota" data-resource-key="${esc(q.resource_key)}" data-limit="${limit == null ? '' : esc(limit)}">${limit == null ? 'Configure limit' : 'Edit limit'}</button></div></div>`;
     }).join('');
-    return `${pageHead('Quotas & usage', 'Monitor organization resource limits, allocation and active reservations.')}${state.quotas.length ? `<div class="quota-grid">${cards}</div>` : `<div class="empty-state"><h3>No quota definitions returned</h3><p>Quota policies may need to be configured for this organization before provisioning.</p></div>`}<div style="height:16px"></div>${panel('Quota API snapshot', state.usage ? `<pre class="token-box">${esc(JSON.stringify(state.usage, null, 2))}</pre>` : '<div class="inline-empty">The usage snapshot is not available for this role or organization yet.</div>', 'Organization-level quota view')}`;
+    return `${pageHead('Quotas & usage', 'Monitor organization resource limits, allocated capacity and active reservations.')}${state.quotas.length ? `<div class="quota-grid">${cards}</div>` : `<div class="empty-state"><h3>No quota definitions returned</h3><p>Quota policies may need to be configured for this organization before provisioning.</p></div>`}<div class="notice">Allocated and reserved values are sourced from the quota ledger. Detailed historical usage is available through project metering endpoints.</div>`;
   }
 
   function pageAccount() {
@@ -398,7 +472,25 @@
   }
 
   function openInviteModal() {
-    showModal('Invite an IAM user', `<form data-form="invite-member"><label class="field"><span>Work email</span><input type="email" name="email" required maxlength="254" placeholder="teammate@example.com"></label><label class="field" style="margin-top:13px"><span>Organization role</span><select name="role_key"><option value="member">Member — project and resource access granted separately</option><option value="admin">Admin — organization administration</option><option value="billing_admin">Billing admin — quota and billing administration</option></select></label><div class="notice">An invitation email is queued. The recipient must use this same email to register or sign in, verify it, and accept the invitation.</div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Send invitation</button></div></form>`);
+    const self = state.members.find((member) => member.user_id === state.user?.id);
+    const canGrantPrivilegedRoles = Boolean(self?.is_root_user || self?.roles?.includes('owner'));
+    const adminOption = canGrantPrivilegedRoles ? '<option value="admin">Admin — organization administration</option>' : '';
+    const auditOption = canGrantPrivilegedRoles ? '<option value="security_auditor">Security auditor — read-only audit history</option>' : '';
+    showModal('Invite an IAM user', `<form data-form="invite-member"><label class="field"><span>Work email</span><input type="email" name="email" required maxlength="254" placeholder="teammate@example.com"></label><label class="field" style="margin-top:13px"><span>Organization role</span><select name="role_key"><option value="member">Member — no project permissions until assigned</option>${adminOption}<option value="billing_admin">Billing admin — quota and billing administration</option>${auditOption}</select></label><div class="notice">An invitation email is queued. The recipient registers or signs in with their own identity, verifies this email, and accepts the invitation. Assign project roles separately for least privilege.</div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Send invitation</button></div></form>`);
+  }
+
+  function openProjectMemberModal() {
+    const already = new Set(state.projectMembers.map((member) => member.user_id));
+    const eligible = state.members.filter((member) => member.status === 'active' && !already.has(member.user_id));
+    if (!eligible.length) { toast('All active organization users are already in this project. Invite the user to the organization first if needed.', 'info'); return; }
+    const options = eligible.map((member) => `<option value="${esc(member.user_id)}">${esc(member.email || member.display_name || member.user_id)}</option>`).join('');
+    showModal(`Add a user to ${state.project.name}`, `<form data-form="project-member-add"><label class="field"><span>Organization user</span><select name="user_id" required>${options}</select></label><label class="field" style="margin-top:13px"><span>Project role</span><select name="role_key"><option value="viewer">Viewer — read project information</option><option value="developer">Developer — operate project workloads</option><option value="admin">Admin — manage project access</option></select></label><div class="notice">Only existing active organization users can be added. Project permissions do not automatically grant organization administration.</div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Grant project access</button></div></form>`);
+  }
+
+  function openProjectMemberRoleModal(button) {
+    const roles = (button.dataset.roles || '').split(',').filter(Boolean);
+    const current = roles[0] || 'viewer';
+    showModal('Change project role', `<div class="muted" style="margin-bottom:12px">${esc(button.dataset.email || button.dataset.user)}</div><form data-form="project-member-role"><input type="hidden" name="user_id" value="${esc(button.dataset.user)}"><label class="field"><span>Project role</span><select name="role_key"><option value="viewer" ${current === 'viewer' ? 'selected' : ''}>Viewer</option><option value="developer" ${current === 'developer' ? 'selected' : ''}>Developer</option><option value="admin" ${current === 'admin' ? 'selected' : ''}>Admin</option></select></label><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Update project role</button></div></form>`);
   }
 
   function openHostModal() {
@@ -418,7 +510,7 @@
       : mode === 'mock'
         ? '<div class="notice warn">Development mock mode creates a simulated resource; it does not create a real virtual machine.</div>'
         : '<div class="notice warn">Real VM provisioning requires an enabled libvirt provider, valid worker mTLS, a registered online host when dynamic placement is enabled, and a matching base image on the host.</div>';
-    showModal('Launch compute instance', `<form data-form="create-resource">
+    showModal('Launch compute instance', `<form data-form="create-resource"><input type="hidden" name="idempotency_key" value="console-${token()}">
       <label class="field"><span>Instance name</span><input name="name" required maxlength="128" placeholder="web-01"></label>
       <div class="form-grid" style="margin-top:13px"><label class="field"><span>Provider</span><select name="provider" required>${providerOptions}</select></label><label class="field"><span>Region</span><input name="region" required value="local-1"></label>
       <label class="field"><span>vCPU</span><input name="vcpus" type="number" min="1" max="64" value="2" required></label><label class="field"><span>Memory (MiB)</span><input name="memory_mib" type="number" min="256" max="1048576" step="256" value="2048" required></label>
@@ -431,7 +523,7 @@
   function openRoleModal(button) {
     const roles = (button.dataset.roles || '').split(',').filter(Boolean);
     const current = roles[0] || 'member';
-    showModal('Manage organization member', `<div class="muted" style="margin-bottom:12px">${esc(button.dataset.email || button.dataset.user)}</div><form data-form="change-role"><input type="hidden" name="user_id" value="${esc(button.dataset.user)}"><label class="field"><span>Role</span><select name="role_key"><option value="member" ${current === 'member' ? 'selected' : ''}>Member</option><option value="admin" ${current === 'admin' ? 'selected' : ''}>Admin</option><option value="billing_admin" ${current === 'billing_admin' ? 'selected' : ''}>Billing admin</option></select></label><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Update role</button></div></form>`);
+    showModal('Manage organization member', `<div class="muted" style="margin-bottom:12px">${esc(button.dataset.email || button.dataset.user)}</div><form data-form="change-role"><input type="hidden" name="user_id" value="${esc(button.dataset.user)}"><label class="field"><span>Role</span><select name="role_key"><option value="member" ${current === 'member' ? 'selected' : ''}>Member</option>${button.dataset.canAdmin === 'true' ? `<option value="admin" ${current === 'admin' ? 'selected' : ''}>Admin</option>` : ''}<option value="billing_admin" ${current === 'billing_admin' ? 'selected' : ''}>Billing admin</option>${button.dataset.canAudit === 'true' ? `<option value="security_auditor" ${current === 'security_auditor' ? 'selected' : ''}>Security auditor</option>` : ''}</select></label><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Update role</button></div></form>`);
   }
 
   function openHostStatusModal(button) {
@@ -460,6 +552,18 @@
           await api(`${orgBase()}/invitations`, { method: 'POST', body: JSON.stringify({ email: values.email.trim(), role_key: values.role_key }) });
           toast('Invitation queued for email delivery.'); state.page = 'team'; break;
         }
+        case 'project-member-add': {
+          await api(`${orgBase()}/projects/${encodeURIComponent(state.project.id)}/members`, { method: 'POST', body: JSON.stringify({ user_id: values.user_id, role_key: values.role_key }) });
+          toast('Project access granted.'); state.page = 'team'; break;
+        }
+        case 'project-member-role': {
+          await api(`${orgBase()}/projects/${encodeURIComponent(state.project.id)}/members/${encodeURIComponent(values.user_id)}/role`, { method: 'PATCH', body: JSON.stringify({ role_key: values.role_key }) });
+          toast('Project role updated.'); state.page = 'team'; break;
+        }
+        case 'audit-filter': {
+          state.auditFilters = Object.fromEntries(['actor_user_id', 'target_user_id', 'action', 'from', 'to'].map((key) => [key, String(values[key] || '').trim()]).filter(([, value]) => value));
+          state.auditEvents = []; state.page = 'audit'; break;
+        }
         case 'register-host': {
           const registration = await api(`${orgBase()}/compute/hosts`, { method: 'POST', body: JSON.stringify({ name: values.name.trim(), region: values.region.trim(), agent_url: values.agent_url.trim(), server_name: values.server_name.trim() }) });
           closeModal();
@@ -477,7 +581,7 @@
           const payload = {
             resource_type: 'compute.instance', resource_key: 'compute.instances', name: values.name.trim(),
             provider: values.provider, region: values.region.trim(), quantity: 1,
-            idempotency_key: `console-${token()}`,
+            idempotency_key: values.idempotency_key,
             metadata: { compute: { vcpus: Number(values.vcpus), memory_mib: Number(values.memory_mib), disk_gib: Number(values.disk_gib), image: values.image.trim(), network: values.network.trim() } },
           };
           await api(`${projectBase()}/resources`, { method: 'POST', body: JSON.stringify(payload) });
@@ -513,19 +617,44 @@
       case 'logout': return logout();
       case 'close-modal': return closeModal();
       case 'navigate': state.page = button.dataset.page; state.mobileOpen = false; return renderPage();
-      case 'refresh': return renderPage();
+      case 'refresh':
+        if (state.page === 'audit') { state.auditFilters = { ...(state.auditFilters || {}) }; delete state.auditFilters.page_token; state.auditEvents = []; }
+        return renderPage();
       case 'create-organization': return openOrgModal();
       case 'create-project': return openProjectModal();
       case 'invite-member': return openInviteModal();
+      case 'project-member-add': return openProjectMemberModal();
+      case 'project-member-role': return openProjectMemberRoleModal(button);
+      case 'audit-clear': state.auditFilters = {}; state.auditEvents = []; return renderPage();
+      case 'audit-next': state.auditFilters = { ...(state.auditFilters || {}), page_token: button.dataset.token }; return renderPage();
       case 'register-host': return openHostModal();
       case 'create-resource': return openResourceModal();
       case 'set-quota': return openQuotaModal(button);
       case 'change-role': return openRoleModal(button);
       case 'host-status': return openHostStatusModal(button);
+      case 'member-remove': {
+        if (!window.confirm('Remove this user from the organization? This also removes their project access and role bindings.')) return;
+        try { await api(`${orgBase()}/members/${encodeURIComponent(button.dataset.user)}`, { method: 'DELETE' }); toast('Organization member removed.'); await renderPage(); }
+        catch (error) { toast(errorMessage(error), 'error'); }
+        return;
+      }
       case 'member-status': {
         const operation = button.dataset.status === 'suspended' ? 'suspend' : 'reactivate';
         if (!window.confirm(`${operation === 'suspend' ? 'Suspend' : 'Reactivate'} this organization member?`)) return;
         try { await api(`${orgBase()}/members/${encodeURIComponent(button.dataset.user)}/${operation}`, { method: 'POST' }); toast(operation === 'suspend' ? 'Member suspended.' : 'Member reactivated.'); await renderPage(); }
+        catch (error) { toast(errorMessage(error), 'error'); }
+        return;
+      }
+      case 'project-member-status': {
+        const operation = button.dataset.status === 'suspended' ? 'suspend' : 'reactivate';
+        if (!window.confirm(`${operation === 'suspend' ? 'Suspend' : 'Reactivate'} this project member?`)) return;
+        try { await api(`${orgBase()}/projects/${encodeURIComponent(state.project.id)}/members/${encodeURIComponent(button.dataset.user)}/${operation}`, { method: 'POST' }); toast(operation === 'suspend' ? 'Project member suspended.' : 'Project member reactivated.'); await renderPage(); }
+        catch (error) { toast(errorMessage(error), 'error'); }
+        return;
+      }
+      case 'project-member-remove': {
+        if (!window.confirm('Remove this user from the selected project? Their organization membership will remain unchanged.')) return;
+        try { await api(`${orgBase()}/projects/${encodeURIComponent(state.project.id)}/members/${encodeURIComponent(button.dataset.user)}`, { method: 'DELETE' }); toast('Project access removed.'); await renderPage(); }
         catch (error) { toast(errorMessage(error), 'error'); }
         return;
       }
@@ -542,6 +671,12 @@
       }
       case 'resend-invite': {
         try { await api(`${orgBase()}/invitations/${encodeURIComponent(button.dataset.id)}/resend`, { method: 'POST' }); toast('Invitation resent.'); await renderPage(); }
+        catch (error) { toast(errorMessage(error), 'error'); }
+        return;
+      }
+      case 'revoke-invite': {
+        if (!window.confirm('Revoke this pending invitation? Its existing acceptance link will stop working.')) return;
+        try { await api(`${orgBase()}/invitations/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' }); toast('Invitation revoked.'); await renderPage(); }
         catch (error) { toast(errorMessage(error), 'error'); }
         return;
       }

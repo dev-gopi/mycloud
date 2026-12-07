@@ -104,8 +104,9 @@ func NormalizeInvitationEmail(value string) (string, error) {
 
 // CreateInvitation authorizes the inviter, expires any stale invitation for
 // the same organization/email, then inserts a new invitation transactionally.
-// Owners can grant admin/member/billing_admin. Admins can grant member and
-// billing_admin only. No invitation may grant the owner role.
+// Owners can grant organization IAM roles, including security_auditor. Admins
+// can grant non-administrative member and billing roles only. The account root
+// (organization creator/owner) cannot be invited or delegated.
 func (r *Repository) CreateInvitation(ctx context.Context, params CreateInvitationParams) (Invitation, error) {
 	return r.createInvitation(ctx, params, nil)
 }
@@ -216,6 +217,11 @@ RETURNING id::text, organization_id::text, email, status,
 		return Invitation{}, translateDatabaseError("create invitation", err)
 	}
 	invitation.RoleKey = params.RoleKey
+	if err := recordAuditEvent(ctx, tx, params.OrganizationID, params.InvitedByUserID, "", "organization.invitation.created", map[string]any{
+		"invitation_id": invitation.ID, "email": invitation.Email, "role_key": invitation.RoleKey, "expires_at": invitation.ExpiresAt.UTC(),
+	}); err != nil {
+		return Invitation{}, err
+	}
 
 	if secret != nil {
 		if err := insertInvitationOutbox(ctx, tx, invitation, "organization.invitation.created", params.TokenHash, *secret); err != nil {
@@ -373,13 +379,14 @@ func (r *Repository) RevokeInvitation(ctx context.Context, actorUserID, organiza
 		return Invitation{}, err
 	}
 
-	var currentStatus string
+	var currentStatus, invitationEmail, invitationRole string
 	err = tx.QueryRow(ctx, `
-SELECT status
-FROM tenancy.invitations
-WHERE id = $1::uuid AND organization_id = $2::uuid
-FOR UPDATE
-`, invitationID, organizationID).Scan(&currentStatus)
+SELECT i.status, i.email, r.role_key
+FROM tenancy.invitations i
+JOIN iam.roles r ON r.id = i.role_id AND r.scope_type = i.scope_type
+WHERE i.id = $1::uuid AND i.organization_id = $2::uuid
+FOR UPDATE OF i
+`, invitationID, organizationID).Scan(&currentStatus, &invitationEmail, &invitationRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Invitation{}, ErrNotFound
 	}
@@ -420,6 +427,13 @@ WHERE i.id = $1::uuid
 `, invitationID))
 	if err != nil {
 		return Invitation{}, fmt.Errorf("read revoked invitation: %w", err)
+	}
+	if currentStatus == "pending" && item.Status == "revoked" {
+		if err := recordAuditEvent(ctx, tx, organizationID, actorUserID, "", "organization.invitation.revoked", map[string]any{
+			"invitation_id": invitationID, "email": invitationEmail, "role_key": invitationRole,
+		}); err != nil {
+			return Invitation{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Invitation{}, fmt.Errorf("commit revoke invitation transaction: %w", err)
@@ -516,7 +530,7 @@ FOR SHARE OF om, o, rb
 
 func canGrantInvitationRole(actorRoles map[string]struct{}, targetRole string) bool {
 	if _, ok := actorRoles["owner"]; ok {
-		return targetRole == "admin" || targetRole == "member" || targetRole == "billing_admin"
+		return targetRole == "admin" || targetRole == "member" || targetRole == "billing_admin" || targetRole == "security_auditor"
 	}
 	if _, ok := actorRoles["admin"]; ok {
 		return targetRole == "member" || targetRole == "billing_admin"
@@ -534,7 +548,7 @@ func validateCreateInvitationParams(params CreateInvitationParams, now time.Time
 	}
 	params.Email = email
 	params.RoleKey = strings.TrimSpace(strings.ToLower(params.RoleKey))
-	if params.RoleKey != "admin" && params.RoleKey != "member" && params.RoleKey != "billing_admin" {
+	if params.RoleKey != "admin" && params.RoleKey != "member" && params.RoleKey != "billing_admin" && params.RoleKey != "security_auditor" {
 		return CreateInvitationParams{}, ErrInvalidInput
 	}
 	if len(params.TokenHash) != InvitationTokenHashBytes {

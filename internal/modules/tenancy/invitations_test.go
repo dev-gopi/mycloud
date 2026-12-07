@@ -98,9 +98,11 @@ func TestCanGrantInvitationRole(t *testing.T) {
 		{"owner can grant admin", map[string]struct{}{"owner": {}}, "admin", true},
 		{"owner can grant member", map[string]struct{}{"owner": {}}, "member", true},
 		{"owner can grant billing admin", map[string]struct{}{"owner": {}}, "billing_admin", true},
+		{"owner can grant security auditor", map[string]struct{}{"owner": {}}, "security_auditor", true},
 		{"owner cannot invite another owner", map[string]struct{}{"owner": {}}, "owner", false},
 		{"admin can grant member", map[string]struct{}{"admin": {}}, "member", true},
 		{"admin can grant billing admin", map[string]struct{}{"admin": {}}, "billing_admin", true},
+		{"admin cannot grant security auditor", map[string]struct{}{"admin": {}}, "security_auditor", false},
 		{"admin cannot grant admin", map[string]struct{}{"admin": {}}, "admin", false},
 		{"member cannot invite", map[string]struct{}{"member": {}}, "member", false},
 		{"viewer cannot invite", map[string]struct{}{"viewer": {}}, "member", false},
@@ -139,6 +141,11 @@ func TestValidateCreateInvitationParams(t *testing.T) {
 	}
 	if len(got.TokenHash) != InvitationTokenHashBytes {
 		t.Fatalf("token hash length = %d", len(got.TokenHash))
+	}
+
+	params.RoleKey = "security_auditor"
+	if _, err := validateCreateInvitationParams(params, now); err != nil {
+		t.Fatalf("security_auditor invitation role should validate: %v", err)
 	}
 }
 

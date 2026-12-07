@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.4.8 corrective migration.
+-- Tenant RLS policy execution corrective migration.
 -- This migration must run with current_user = mycloud_owner so the narrow
 -- SECURITY DEFINER wrapper is owned by the non-login owner role.
 -- +goose StatementBegin

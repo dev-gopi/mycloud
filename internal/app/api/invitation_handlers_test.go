@@ -42,17 +42,26 @@ func (f fakeInvitationApplication) Accept(context.Context, string, string, bool,
 
 func newInvitationTestRouter() http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, fakeInvitationApplication{
-		createResult: tenancy.InvitationDispatch{
-			Invitation: tenancy.Invitation{
-				ID:             "a5306326-8ea0-4463-be50-df663301e025",
-				OrganizationID: "292906f7-d3f4-4a29-88a2-702663486162",
-				Email:          "member@example.com", RoleKey: "member", Status: "pending",
-				ExpiresAt: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC),
+	return NewRouter(RouterDeps{
+		Logger:         logger,
+		DB:             fakeReadiness{},
+		Version:        "test",
+		Verifier:       fakeTokenVerifier{},
+		Users:          fakeUserSynchronizer{},
+		TenancyService: fakeTenancyService{},
+		InvitationService: fakeInvitationApplication{
+			createResult: tenancy.InvitationDispatch{
+				Invitation: tenancy.Invitation{
+					ID:             "a5306326-8ea0-4463-be50-df663301e025",
+					OrganizationID: "292906f7-d3f4-4a29-88a2-702663486162",
+					Email:          "member@example.com", RoleKey: "member", Status: "pending",
+					ExpiresAt: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC),
+				},
+				DeliveryStatus: "queued",
 			},
-			DeliveryStatus: "queued",
 		},
-	}, nil, allowIAMAuthorizer())
+		Authorizer: allowIAMAuthorizer(),
+	})
 }
 
 func TestCreateInvitationRequiresAuthentication(t *testing.T) {
@@ -112,7 +121,16 @@ func TestInvitationRoutesRejectMalformedIDs(t *testing.T) {
 func TestCreateInvitationRateLimitSetsRetryAfter(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	service := fakeInvitationApplication{createErr: &tenancy.RateLimitError{RetryAfter: 45 * time.Second}}
-	router := NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, service, nil, allowIAMAuthorizer())
+	router := NewRouter(RouterDeps{
+		Logger:            logger,
+		DB:                fakeReadiness{},
+		Version:           "test",
+		Verifier:          fakeTokenVerifier{},
+		Users:             fakeUserSynchronizer{},
+		TenancyService:    fakeTenancyService{},
+		InvitationService: service,
+		Authorizer:        allowIAMAuthorizer(),
+	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/organizations/292906f7-d3f4-4a29-88a2-702663486162/invitations", strings.NewReader(`{"email":"member@example.com","role_key":"member"}`))
 	req.Header.Set("Authorization", "Bearer valid-test-token")
 	res := httptest.NewRecorder()
@@ -155,7 +173,16 @@ func TestAcceptInvitationReturnsAcceptedMembership(t *testing.T) {
 		Organization:   "Example Organization", Email: "member@example.com",
 		RoleKey: "member", Membership: "active",
 	}}
-	router := NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, service, nil, allowIAMAuthorizer())
+	router := NewRouter(RouterDeps{
+		Logger:            logger,
+		DB:                fakeReadiness{},
+		Version:           "test",
+		Verifier:          fakeTokenVerifier{},
+		Users:             fakeUserSynchronizer{},
+		TenancyService:    fakeTenancyService{},
+		InvitationService: service,
+		Authorizer:        allowIAMAuthorizer(),
+	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/invitations/accept", strings.NewReader(`{"token":"A-token-value"}`))
 	req.Header.Set("Authorization", "Bearer valid-test-token")
 	res := httptest.NewRecorder()

@@ -55,10 +55,16 @@ func (f *fakeMeteringApplication) ReconcileProject(_ context.Context, userID, or
 
 func newMeteringTestRouter(service *fakeMeteringApplication, authorizer iam.Authorizer) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewRouterWithMetering(
-		logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{},
-		fakeTenancyService{}, nil, nil, authorizer, nil, service,
-	)
+	return NewRouter(RouterDeps{
+		Logger:          logger,
+		DB:              fakeReadiness{},
+		Version:         "test",
+		Verifier:        fakeTokenVerifier{},
+		Users:           fakeUserSynchronizer{},
+		TenancyService:  fakeTenancyService{},
+		Authorizer:      authorizer,
+		MeteringService: service,
+	})
 }
 
 func TestUsageEventIngestRequiresProjectUsageIngestPermission(t *testing.T) {

@@ -39,7 +39,16 @@ func (f fakeMembershipApplication) Remove(context.Context, string, string, strin
 
 func newMembershipTestRouter(service tenancy.MembershipApplication) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, nil, service, allowIAMAuthorizer())
+	return NewRouter(RouterDeps{
+		Logger:            logger,
+		DB:                fakeReadiness{},
+		Version:           "test",
+		Verifier:          fakeTokenVerifier{},
+		Users:             fakeUserSynchronizer{},
+		TenancyService:    fakeTenancyService{},
+		MembershipService: service,
+		Authorizer:        allowIAMAuthorizer(),
+	})
 }
 
 func TestListOrganizationMembersRequiresAuthentication(t *testing.T) {

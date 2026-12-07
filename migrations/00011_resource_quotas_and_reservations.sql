@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.5: resource quota, usage and reservation foundation.
+-- Resource quota, usage and reservation foundation.
 -- This migration must execute with current_user = mycloud_owner.
 -- +goose StatementBegin
 DO $$

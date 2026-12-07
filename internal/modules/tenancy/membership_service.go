@@ -57,7 +57,7 @@ func (s *membershipApplication) ChangeRole(ctx context.Context, actorUserID, org
 		return OrganizationMember{}, ErrInvalidInput
 	}
 	roleKey = strings.ToLower(strings.TrimSpace(roleKey))
-	if roleKey != "admin" && roleKey != "member" && roleKey != "billing_admin" {
+	if roleKey != "admin" && roleKey != "member" && roleKey != "billing_admin" && roleKey != "security_auditor" {
 		return OrganizationMember{}, ErrInvalidInput
 	}
 	if err := s.enforceLimit(ctx, actorUserID, "change-role", membershipChangeLimit); err != nil {

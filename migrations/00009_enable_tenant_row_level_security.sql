@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.4.8: force tenant isolation on organization, membership,
+-- Force tenant isolation on organization, membership,
 -- invitation, IAM binding and audit tables. Tenant identity and optional
 -- organization scope are transaction-local settings set by dbscope.
 

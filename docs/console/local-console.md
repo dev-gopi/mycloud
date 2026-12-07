@@ -29,7 +29,9 @@ Useful commands:
 
 ## URLs
 
-| Service | Local URL |
+The Console, REST API and OpenAPI spec use the same origin. The default is `http://127.0.0.1:8080`, but the actual origin follows `HTTP_ADDR` and is printed by `./scripts/mycloud-dev.sh up`. The supervisor reconciles the Keycloak public SPA client for `PUBLIC_APP_URL` (falling back to the local API origin), including the `/auth/callback` redirect URI while preserving the required PKCE S256 setting.
+
+| Service | Default local URL |
 |---|---|
 | MyCloud Console | `http://127.0.0.1:8080/` |
 | REST API | `http://127.0.0.1:8080/api/v1` |
@@ -43,7 +45,7 @@ The first-time Keycloak realm import in `deploy/keycloak/realm-mycloud.json` cre
 - bearer-only API audience client `mycloud-api`;
 - an access-token audience mapper that adds `mycloud-api` to the browser client's access token.
 
-Keycloak imports the realm only when it does not already exist. If you already have a `mycloud` realm in the persisted Keycloak volume, the import does not overwrite it. Update the existing client instead; do not delete a volume just to re-import configuration. Verify `mycloud-web` has the redirect URI `http://127.0.0.1:8080/auth/callback`, Web Origin `http://127.0.0.1:8080`, public client authentication disabled, and PKCE S256. Its access token must have `aud` containing `mycloud-api` and `azp` equal to `mycloud-web` because the API validates both.
+Keycloak imports the realm only when it does not already exist. If you already have a `mycloud` realm in the persisted Keycloak volume, the import does not overwrite it. The supervisor uses `scripts/reconcile-keycloak-web-client.py` to repair self-registration and verified-email realm settings on an existing volume, then updates the public SPA client for the current `PUBLIC_APP_URL`; it does not recreate the realm, erase users or disable PKCE. If you manage Keycloak manually, verify that `mycloud-web` has `${PUBLIC_APP_URL}/auth/callback`, the matching Web Origin, public client authentication disabled, and PKCE S256. Its access token must have `aud` containing `mycloud-api` and `azp` equal to `mycloud-web` because the API validates both.
 
 The realm's registration setting is enabled for local development. Users register themselves at the identity provider; the browser console uses the Keycloak registration prompt and does not collect or store passwords.
 
@@ -51,12 +53,14 @@ The realm's registration setting is enabled for local development. Users registe
 
 1. Open the console and choose **Create account**. Keycloak handles registration and email verification. Inspect the verification message in Mailpit.
 2. Sign in. The first authenticated `GET /api/v1/me` synchronizes the Keycloak identity into MyCloud.
-3. Create an organization. The creator is atomically added as an active member and receives the organization `owner` role.
+3. Create an organization (your cloud-account boundary). The creator is atomically added as an active member, receives the organization `owner` role, and becomes that organization’s protected Account root. The original creator cannot be demoted, suspended or removed through the normal IAM API.
 4. Create a project in that organization.
 5. Open **Quotas & usage** and configure an organization hard limit for `compute.instances` (for example, `10`). New organizations do not receive unlimited default quotas; the resource API correctly rejects provisioning until a limit is configured. The owner can also configure the other catalog limits from this view.
-6. Open **Team & IAM** and invite another email with `member`, `admin`, or `billing_admin` role. The invitee must use that email to register/sign in, verify it and accept the one-time invitation link. This is the supported IAM sub-user creation flow; MyCloud does not set a password for another person or create an identity-provider account on their behalf.
-7. Open **Compute hosts** to register a host. The enrollment token is returned once. Copy it to the registered host's protected `/etc/mycloud/host-agent.env` file. Do not save it in source control or logs. Configure the host agent to send HTTPS heartbeats to the API.
-8. Open **Resources** and launch a compute instance in the selected project. Resource creation is asynchronous; follow its inventory status until it is `active` or `failed`.
+6. Open **Team & IAM** and invite another email with `member`, `admin`, `billing_admin`, or (root only) `security_auditor` role. The invitee registers/signs in with that email, verifies it and accepts the one-time invitation link. This is the IAM-user creation flow; MyCloud does not set a password for another person or create an identity-provider account on their behalf.
+7. In **Team & IAM**, add active organization members to each project and assign `viewer`, `developer` or `admin` project roles. Organization membership alone does not grant project workload permissions.
+8. Open **Audit history** to filter IAM and resource lifecycle events. Organization owners/admins and users with the `security_auditor` role can view this history.
+9. Open **Compute hosts** to register a host. The enrollment token is returned once. Copy it to the registered host's protected `/etc/mycloud/host-agent.env` file. Do not save it in source control or logs. Configure the host agent to send HTTPS heartbeats to the API.
+10. Open **Resources** and launch a compute instance in the selected project. Resource creation is asynchronous; follow its inventory status until it is `active` or `failed`.
 
 ## Mock vs real compute
 
@@ -68,9 +72,9 @@ PROVISIONING_ENABLE_MOCK=true
 
 Then restart the development stack with `./scripts/mycloud-dev.sh down` followed by `./scripts/mycloud-dev.sh up`. Mock provisioning creates simulated provider resources; it does not create a guest VM.
 
-For real KVM/libvirt provisioning, keep the mock provider disabled, configure the worker mTLS files and `LIBVIRT_AGENT_ENABLED=true`, deploy the host agent on the hypervisor, register the host in the console and wait for an `online` heartbeat. Set `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true` only after the first host reports capacity. Keep the static Phase 2.0 endpoint configured while older resources still need delete fallback.
+For real KVM/libvirt provisioning, keep the mock provider disabled, configure the worker mTLS files and `LIBVIRT_AGENT_ENABLED=true`, deploy the host agent on the hypervisor, register the host in the console and wait for an `online` heartbeat. Set `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true` only after the first host reports capacity. Keep the static endpoint configured while older resources still need delete fallback.
 
-The launcher deliberately skips the provisioning worker when no provider is configured; this avoids starting a worker that would immediately exit with `no_provisioning_provider_adapters_registered`. It builds all five Go entry points (`api`, `outbox`, `quota-expiry`, `provisioning`, and `host-agent`). By default it starts the API and the two always-on workers; it starts provisioning only when a provider is enabled, and starts the privileged host agent only when `MYCLOUD_START_HOST_AGENT=true` is explicitly set.
+The launcher deliberately skips the provisioning worker when no provider is configured; this avoids starting a worker that would immediately exit with `no_provisioning_provider_adapters_registered`. Provisioning jobs and the invitation outbox are currently persisted and claimed directly in PostgreSQL; Redis and RabbitMQ are available in the local Compose stack but are not current Go runtime dependencies for these workflows. It builds all five Go entry points (`api`, `outbox`, `quota-expiry`, `provisioning`, and `host-agent`). By default it starts the API and the two always-on workers; it starts provisioning only when a provider is enabled, and starts the privileged host agent only when `MYCLOUD_START_HOST_AGENT=true` is explicitly set.
 
 ## Browser security notes
 

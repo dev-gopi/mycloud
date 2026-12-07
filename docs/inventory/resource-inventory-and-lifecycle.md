@@ -1,4 +1,4 @@
-# Resource inventory and lifecycle (Phase 1.8)
+# Resource inventory and lifecycle
 
 ## Responsibilities
 
@@ -6,9 +6,9 @@
 
 The resource-type catalogue maps supported resource kinds (`compute.instance`, `compute.vcpu`, `compute.memory`, `storage.volume`, and `network.public_ip`) to their quota resource keys. A type/key mismatch is rejected by both application validation and a composite database foreign key.
 
-Quota reservations use a 15-minute initial TTL. If the reservation expiry worker wins before provisioning starts, the resource remains in its current non-active state; the provisioning consumer should transition it to `failed` or the operator should reconcile it. Phase 1.8 does not add a separate stale-resource cleanup worker.
+Quota reservations use a 15-minute initial TTL. If the reservation expiry worker wins before provisioning starts, the resource remains in its current non-active state; the provisioning consumer should transition it to `failed` or the operator should reconcile it. Inventory does not include a separate stale-resource cleanup worker.
 
-The inventory does not perform cloud provisioning itself. It provides the durable state machine and API boundary that a provider adapter, scheduler, or host agent can consume in a later phase.
+The inventory does not perform cloud provisioning itself. It provides the durable state machine and API boundary that a provider adapter, scheduler, or host agent consumes.
 
 ## Lifecycle
 
@@ -44,4 +44,4 @@ Permissions are `inventory.resources.create`, `inventory.resources.read`, and `i
 - The lifecycle transition database function locks the resource row and validates the transition graph.
 - The API cannot directly update resource status or mutate lifecycle events.
 - Resource listing is capped at the most recent 200 records; lifecycle history is capped at 500 events per request.
-- Metering events remain separate immutable measurements. This phase does not derive billing charges or modify metering data.
+- Metering events remain separate immutable measurements. Inventory does not derive billing charges or modify metering data.

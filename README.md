@@ -5,10 +5,10 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 ## Current implementation status
 
 - OIDC identity synchronization, organizations, projects, invitations, membership management, and audit events.
-- Scope-aware IAM RBAC, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
+- Scope-aware IAM RBAC, organization IAM invitations and member administration, project member administration (list/add/role/suspend/reactivate/remove), a protected organization root user, a read-only security-auditor role, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
 - Organization/project resource quotas, reservation-backed admission accounting, idempotency, and bounded expiry through a dedicated worker role.
 - Project-scoped resource inventory with idempotent registration, quota-backed lifecycle transitions, and append-only audit history.
-- Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, and project quota reconciliation.
+- Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, project quota reconciliation, and tenant-scoped audit history over IAM and inventory lifecycle streams.
 - Durable provisioning/deletion jobs, an mTLS libvirt host agent, organization-owned compute host registration, capacity heartbeats, durable capacity reservations, and deterministic host placement.
 
 ## Local prerequisites
@@ -61,11 +61,11 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 
 ## Status
 
-The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, durable resource provisioning jobs, and a KVM/libvirt host-management foundation. Phase 2.1 adds organization-dedicated host registration, one-time enrollment credentials, authenticated capacity heartbeats, per-resource capacity reservations, and deterministic placement within an exact region. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The initial scheduler does not share hosts across organizations, distribute images, migrate VMs, or automatically fail over ambiguous operations. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
+The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, PostgreSQL-backed durable resource provisioning jobs, and a KVM/libvirt host-management foundation. Compute infrastructure includes organization-dedicated host registration, one-time enrollment credentials, authenticated capacity heartbeats, per-resource capacity reservations, and deterministic placement within an exact region. Project IAM provides project-scoped member administration with append-only project membership audit events, active parent-organization membership enforcement, creator/last-admin protection, and a separate per-action rate limit. Audit and onboarding include normalized tenant-scoped audit history, an immutable organization root (the organization creator), read-only security-auditor access, and Keycloak reconciliation for self-registration and verified-email settings on existing volumes. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The initial scheduler does not share hosts across organizations, distribute images, migrate VMs, or automatically fail over ambiguous operations. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
 
 ## Resource provisioning
 
-Phase 1.9 adds durable asynchronous provisioning and deletion jobs. Phase 2.0 adds the libvirt provider adapter and separately deployed mTLS host agent. Phase 2.1 adds host registration, capacity telemetry and opt-in dynamic placement. See [PHASE_1_9.md](PHASE_1_9.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
+The platform includes durable asynchronous provisioning and deletion jobs, a libvirt provider adapter and separately deployed mTLS host agent, host registration with capacity telemetry and opt-in dynamic placement, project IAM APIs and console workflows, an organization audit-history API and UI, a protected root-user model, and organization/project IAM workflows. See [the project IAM guide](docs/iam/project-membership-management.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
 
 ## Local browser console
 
@@ -78,4 +78,8 @@ The AWS-inspired vanilla JavaScript console is embedded into the Go API and serv
 ./scripts/mycloud-dev.sh down     # stops services; preserves named volumes
 ```
 
-Open `http://127.0.0.1:8080/`. The default local Keycloak realm import enables self-registration and email verification; Mailpit is available at `http://127.0.0.1:8025/`.
+Open the Console URL printed by `./scripts/mycloud-dev.sh up` (it follows `HTTP_ADDR`; the default is `http://127.0.0.1:8080/`). The supervisor reconciles the Keycloak realm registration/email-verification settings and public SPA client redirect/origin against `PUBLIC_APP_URL` while preserving PKCE S256. This also repairs existing Keycloak volumes without deleting user data. Mailpit is available at `http://127.0.0.1:8025/`.
+
+## Repository implementation map
+
+See [repository status and planned module boundaries](docs/architecture/repository-status.md) before adding new packages. That document distinguishes implemented capabilities, partial capabilities, deliberate extension points, and production-hardening work. Empty-directory markers are not proof that an adjacent feature is absent; for example, organization/project behavior belongs to `internal/modules/tenancy`, and placement currently belongs to `internal/modules/compute` plus the provisioning worker.

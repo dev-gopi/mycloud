@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 2.1: tenant-owned compute host registry, signed heartbeat credentials,
+-- Tenant-owned compute host registry, signed heartbeat credentials,
 -- capacity telemetry, durable per-resource reservations and deterministic placement.
 -- Host fleets are organization-dedicated in this first scheduling release.
 -- +goose StatementBegin

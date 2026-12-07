@@ -188,7 +188,7 @@ start_host_agent() {
     fi
   done
   if [[ "${HOST_AGENT_CONTROL_PLANE_URL:-}" != https://* || -z "${HOST_AGENT_ID:-}" || -z "${HOST_AGENT_ENROLLMENT_TOKEN:-}" ]]; then
-    echo "HOST_AGENT_CONTROL_PLANE_URL (HTTPS), HOST_AGENT_ID and HOST_AGENT_ENROLLMENT_TOKEN are required for Phase 2.1 heartbeat reporting." >&2
+    echo "HOST_AGENT_CONTROL_PLANE_URL (HTTPS), HOST_AGENT_ID and HOST_AGENT_ENROLLMENT_TOKEN are required for host-agent heartbeat reporting." >&2
     return 1
   fi
   start_process host-agent "$BIN_DIR/mycloud-host-agent"
@@ -228,7 +228,7 @@ up() {
   if is_true "${MYCLOUD_START_HOST_AGENT:-false}"; then
     start_host_agent
   else
-    echo "Host agent is not auto-started. Set MYCLOUD_START_HOST_AGENT=true after configuring its TLS, libvirt and Phase 2.1 enrollment settings."
+    echo "Host agent is not auto-started. Set MYCLOUD_START_HOST_AGENT=true after configuring its TLS, libvirt and host enrollment settings."
   fi
 
   echo "[6/6] Waiting for API readiness..."

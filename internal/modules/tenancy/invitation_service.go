@@ -77,7 +77,7 @@ func (s *invitationApplication) Create(ctx context.Context, actorUserID, organiz
 		return InvitationDispatch{}, err
 	}
 	roleKey = strings.ToLower(strings.TrimSpace(roleKey))
-	if roleKey != "admin" && roleKey != "member" && roleKey != "billing_admin" {
+	if roleKey != "admin" && roleKey != "member" && roleKey != "billing_admin" && roleKey != "security_auditor" {
 		return InvitationDispatch{}, ErrInvalidInput
 	}
 	if err := s.enforceLimit(ctx, actorUserID, "create", invitationCreateLimit); err != nil {

@@ -112,6 +112,29 @@ func TestInvitationServiceCreateEncryptsTokenAndPersistsOnlyOutboxSecret(t *test
 	}
 }
 
+func TestInvitationServiceAcceptsSecurityAuditorRole(t *testing.T) {
+	key := make([]byte, 32)
+	cipher, err := secretbox.NewAESGCM(key, "test-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	orgID := "292906f7-d3f4-4a29-88a2-702663486162"
+	actorID := "f1a9c44a-bd09-4c31-b58d-809ac6c55c5b"
+	repo := &fakeInvitationRepository{created: Invitation{
+		ID: "a5306326-8ea0-4463-be50-df663301e025", OrganizationID: orgID,
+		Email: "auditor@example.com", RoleKey: "security_auditor", Status: "pending",
+	}}
+	service := NewInvitationService(repo, allowInvitationLimiter{allowed: true}, cipher)
+
+	_, err = service.Create(context.Background(), actorID, orgID, "auditor@example.com", "security_auditor")
+	if err != nil {
+		t.Fatalf("Create(security_auditor) error = %v", err)
+	}
+	if repo.createdParams.RoleKey != "security_auditor" {
+		t.Fatalf("repository role = %q, want security_auditor", repo.createdParams.RoleKey)
+	}
+}
+
 func TestInvitationServiceRejectsInvalidTargetRole(t *testing.T) {
 	key := make([]byte, 32)
 	cipher, err := secretbox.NewAESGCM(key, "test-v1")

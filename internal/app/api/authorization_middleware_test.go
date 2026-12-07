@@ -86,7 +86,16 @@ func TestOrganizationMembersRouteEnforcesIAMDecision(t *testing.T) {
 	logger := testAuthorizationLogger()
 	service := fakeMembershipApplication{}
 	authorizer := &fakeIAMAuthorizer{decision: iam.Decision{Allowed: false}}
-	router := NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, nil, service, authorizer)
+	router := NewRouter(RouterDeps{
+		Logger:            logger,
+		DB:                fakeReadiness{},
+		Version:           "test",
+		Verifier:          fakeTokenVerifier{},
+		Users:             fakeUserSynchronizer{},
+		TenancyService:    fakeTenancyService{},
+		MembershipService: service,
+		Authorizer:        authorizer,
+	})
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/organizations/292906f7-d3f4-4a29-88a2-702663486162/members", nil)
 	req.Header.Set("Authorization", "Bearer valid-test-token")
 	res := httptest.NewRecorder()
@@ -101,7 +110,15 @@ func TestOrganizationMembersRouteEnforcesIAMDecision(t *testing.T) {
 
 func TestOrganizationMembersRouteReturnsUnavailableWhenIAMMissing(t *testing.T) {
 	logger := testAuthorizationLogger()
-	router := NewRouter(logger, fakeReadiness{}, "test", fakeTokenVerifier{}, fakeUserSynchronizer{}, fakeTenancyService{}, nil, fakeMembershipApplication{}, nil)
+	router := NewRouter(RouterDeps{
+		Logger:            logger,
+		DB:                fakeReadiness{},
+		Version:           "test",
+		Verifier:          fakeTokenVerifier{},
+		Users:             fakeUserSynchronizer{},
+		TenancyService:    fakeTenancyService{},
+		MembershipService: fakeMembershipApplication{},
+	})
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/organizations/292906f7-d3f4-4a29-88a2-702663486162/members", nil)
 	req.Header.Set("Authorization", "Bearer valid-test-token")
 	res := httptest.NewRecorder()

@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.8: project-scoped resource inventory and lifecycle audit.
+-- Project-scoped resource inventory and lifecycle audit.
 -- Migrations run as mycloud_owner; runtime writes are restricted to create
 -- and the SECURITY DEFINER lifecycle transition function.
 -- +goose StatementBegin

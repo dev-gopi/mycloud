@@ -1,8 +1,8 @@
-# Phase 2.1 — Host registration, capacity discovery and placement
+# Host registration, capacity discovery and placement
 
 ## Scope
 
-Phase 2.1 adds an organization-owned compute host registry, one-time host enrollment credentials, periodic capacity heartbeats, durable capacity reservations, and worker-side placement for the Phase 2.0 KVM/libvirt provider.
+The compute module provides an organization-owned compute host registry, one-time host enrollment credentials, periodic capacity heartbeats, durable capacity reservations, and worker-side placement for the KVM/libvirt provider.
 
 The first scheduling model is intentionally **organization-dedicated**: a registered host belongs to one organization and is eligible only for resources belonging to that organization and matching its region. Shared multi-tenant hosts, host groups, zones, live migration, dynamic image distribution, autoscaling and automated failover are not included.
 
@@ -12,7 +12,7 @@ The first scheduling model is intentionally **organization-dedicated**: a regist
 - Registration returns a cryptographically random 256-bit enrollment token exactly once. PostgreSQL stores only its SHA-256 digest.
 - The host agent sends its capacity heartbeat to the internal endpoint over HTTPS using the enrollment token as a bearer credential. The control plane never accepts the raw token for any other purpose.
 - The provisioning worker calls the host agent over HTTPS/mTLS. The worker does not receive a libvirt socket or shell access.
-- The host agent continues to enforce the Phase 2.0 fixed VM contract and allow-listed libvirt operations.
+- The host agent continues to enforce the fixed VM contract and allow-listed libvirt operations.
 - Control-plane URLs, agent URLs and TLS trust material must be provisioned by an operator. Keep host-agent endpoints on a private management network and firewall port 9443 to the provisioning-worker nodes.
 
 ## Registration API
@@ -79,7 +79,7 @@ HOST_AGENT_RESERVED_DISK_GIB=20
 
 ## Enable dynamic placement
 
-Keep the Phase 2.0 static endpoint and region configured as a fallback for deletion of resources created before Phase 2.1. The worker config requires the static fallback even when dynamic placement is enabled.
+Keep the static endpoint and region configured as a fallback for deletion of resources created before dynamic placement was enabled. The worker config requires the static fallback even when dynamic placement is enabled.
 
 ```dotenv
 LIBVIRT_AGENT_ENABLED=true
@@ -93,7 +93,7 @@ LIBVIRT_SERVER_NAME=legacy-host.internal
 LIBVIRT_HTTP_TIMEOUT=5m
 ```
 
-For Docker Compose, retain the read-only `secrets/worker` mount and the non-root worker UID/GID settings from Phase 2.0. Set `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true` in `.env`, then recreate the provisioning worker:
+For Docker Compose, retain the read-only `secrets/worker` mount and the non-root worker UID/GID settings. Set `LIBVIRT_DYNAMIC_PLACEMENT_ENABLED=true` in `.env`, then recreate the provisioning worker:
 
 ```bash
 docker compose config --quiet
@@ -101,7 +101,7 @@ docker compose --profile workers up -d --build provisioning-worker
 docker compose logs -f provisioning-worker
 ```
 
-When the flag is false, the worker deliberately hides the optional placement-resolver interface and retains Phase 2.0 static endpoint behavior. When true, new libvirt provisioning jobs must be assigned a registered eligible host. Existing Phase 2.0 resources without a compute reservation continue to use the static endpoint for deletion. Keep that fallback until all legacy resources have been deleted or migrated through a separately designed adoption process.
+When the flag is false, the worker deliberately hides the optional placement-resolver interface and retains static endpoint behavior. When true, new libvirt provisioning jobs must be assigned a registered eligible host. Existing resources without a compute reservation continue to use the static endpoint for deletion. Keep that fallback until all legacy resources have been deleted or migrated through a separately designed adoption process.
 
 ## Placement and capacity reservations
 
@@ -118,11 +118,11 @@ A new `libvirt` `compute.instance` resource must have `quantity: 1`, a `region` 
 }
 ```
 
-The image filename must already exist under the host's configured `LIBVIRT_IMAGE_DIR` and pass the Phase 2.0 host-agent path checks. Image distribution is not part of this phase.
+The image filename must already exist under the host's configured `LIBVIRT_IMAGE_DIR` and pass the host-agent path checks. Image distribution is not included.
 
 The placement function filters hosts to the same organization and region, `online` status, a heartbeat and capacity snapshot no older than 90 seconds, and sufficient vCPU, memory and disk after subtracting active reservations. It uses deterministic best-fit ordering and locks the candidate host row with `FOR UPDATE ... SKIP LOCKED`, so concurrent workers cannot over-reserve a host. The same resource keeps the same host reservation through retries and deletion. Capacity is released only after a provisioning job is permanently dead-lettered or a delete job succeeds.
 
-Draining and disabled hosts are excluded from new placements. Existing resource reservations remain sticky so retries and deletion return to the original host. This phase does not automatically move resources to another host when a host fails: after an ambiguous provider operation, silently selecting a different host could create duplicate VMs. Host loss requires operator investigation and a later explicit recovery workflow.
+Draining and disabled hosts are excluded from new placements. Existing resource reservations remain sticky so retries and deletion return to the original host. The scheduler does not automatically move resources to another host when a host fails: after an ambiguous provider operation, silently selecting a different host could create duplicate VMs. Host loss requires operator investigation and a later explicit recovery workflow.
 
 If no eligible host has capacity, the worker schedules the job for retry using the existing bounded provisioning backoff. Repeated failures eventually reach the existing dead-letter policy.
 

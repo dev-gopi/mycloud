@@ -1,6 +1,6 @@
 -- +goose Up
 
--- Phase 1.7: immutable resource usage ingestion, hourly aggregation and
+-- Immutable resource usage ingestion, hourly aggregation and
 -- reconciliation against the reservation-backed quota allocation ledger.
 -- Migrations must execute with current_user = mycloud_owner.
 -- +goose StatementBegin
