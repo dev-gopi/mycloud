@@ -47,6 +47,22 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	libvirtConfig, err := provisioning.LoadLibvirtAgentConfig()
+	if err != nil {
+		logger.Error("libvirt_provider_configuration_error", slog.Any("error", err))
+		os.Exit(1)
+	}
+	if libvirtConfig.Enabled {
+		libvirtProvider, err := provisioning.NewLibvirtProvider(libvirtConfig)
+		if err != nil {
+			logger.Error("libvirt_provider_initialization_failed", slog.Any("error", err))
+			os.Exit(1)
+		}
+		if err := registry.Register("libvirt", libvirtProvider); err != nil {
+			logger.Error("provisioning_provider_registration_failed", slog.Any("error", err))
+			os.Exit(1)
+		}
+	}
 	if registry.Len() == 0 {
 		logger.Error("no_provisioning_provider_adapters_registered", slog.String("hint", "register a real provider adapter or enable the development-only mock adapter"))
 		os.Exit(1)
@@ -56,7 +72,7 @@ func main() {
 		logger.Error("provisioning_worker_initialization_failed", slog.Any("error", err))
 		os.Exit(1)
 	}
-	logger.Info("provisioning_worker_started", slog.String("version", version), slog.String("worker_id", workerConfig.WorkerID), slog.Bool("mock_provider_enabled", enableMock))
+	logger.Info("provisioning_worker_started", slog.String("version", version), slog.String("worker_id", workerConfig.WorkerID), slog.Bool("mock_provider_enabled", enableMock), slog.Bool("libvirt_provider_enabled", libvirtConfig.Enabled))
 	if err := worker.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("provisioning_worker_stopped_with_error", slog.Any("error", err))
 		os.Exit(1)

@@ -1,0 +1,30 @@
+[Unit]
+Description=MyCloud libvirt host agent
+Documentation=https://github.com/dev-gopi/mycloud
+After=network-online.target libvirtd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mycloud-agent
+Group=libvirt-qemu
+SupplementaryGroups=libvirt kvm
+EnvironmentFile=/etc/mycloud/host-agent.env
+ExecStart=/usr/local/bin/mycloud-host-agent
+Restart=on-failure
+RestartSec=3s
+UMask=0007
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ReadWritePaths=/var/lib/mycloud-host-agent /var/lib/libvirt/images/mycloud
+
+[Install]
+WantedBy=multi-user.target

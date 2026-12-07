@@ -47,3 +47,8 @@ docker compose exec postgres psql -U postgres -d mycloud -c \"SELECT status,oper
 - If provisioning succeeds after its quota reservation has expired or been released, the finalizer queues compensating deletion rather than publishing an unmetered active resource.
 - A delete job only releases committed quota after the provider confirms deletion. Failed deletes remain visible as `failed` and retain allocated quota until deletion is retried successfully.
 - Monitor `queued`, `retrying`, `running`, and `dead_letter` counts, oldest queued age, attempt counts, and lease expirations.
+
+
+## Phase 2.0 libvirt integration
+
+The `libvirt` provider is implemented by a separate mTLS host agent on a Linux KVM/QEMU host. The worker must be configured with `LIBVIRT_AGENT_ENABLED=true`, the client certificate and CA, and an exact `LIBVIRT_REGION`. The host agent validates the compute metadata contract and only creates/deletes a constrained VM definition. See [the libvirt host-agent guide](libvirt-host-agent.md) before enabling this adapter.

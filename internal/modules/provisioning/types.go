@@ -3,64 +3,35 @@ package provisioning
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
-	"strings"
 	"time"
+
+	"github.com/dev-gopi/mycloud/internal/modules/provisioning/contract"
 )
 
 var (
 	ErrNotConfigured = errors.New("provisioning component is not configured")
-	ErrInvalidInput  = errors.New("invalid provisioning input")
+	ErrInvalidInput  = contract.ErrInvalidInput
 	workerIDPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 )
 
-type Job struct {
-	ID             string          `json:"id"`
-	OrganizationID string          `json:"organization_id"`
-	ProjectID      string          `json:"project_id"`
-	ResourceID     string          `json:"resource_id"`
-	Operation      string          `json:"operation"`
-	AttemptCount   int             `json:"attempt_count"`
-	IdempotencyKey string          `json:"idempotency_key"`
-	Payload        ResourcePayload `json:"payload"`
-}
+type Job = contract.Job
 
-type ResourcePayload struct {
-	ResourceID         string          `json:"resource_id"`
-	ExternalResourceID string          `json:"external_resource_id"`
-	ReservationID      string          `json:"reservation_id"`
-	ResourceType       string          `json:"resource_type"`
-	ResourceKey        string          `json:"resource_key"`
-	Name               string          `json:"name"`
-	Provider           string          `json:"provider"`
-	Region             string          `json:"region"`
-	Quantity           int64           `json:"quantity"`
-	Metadata           json.RawMessage `json:"metadata"`
-	OrganizationID     string          `json:"organization_id"`
-	ProjectID          string          `json:"project_id"`
-}
+type ResourcePayload = contract.ResourcePayload
 
-type Result struct{ ExternalResourceID string }
+type Result = contract.Result
+
+type PermanentError = contract.PermanentError
+
+func IsPermanent(err error) bool { return contract.IsPermanent(err) }
+
+func ValidateJob(job Job) error { return contract.ValidateJob(job) }
 
 type Provider interface {
 	Provision(context.Context, Job) (Result, error)
 	Delete(context.Context, Job) error
 }
-
-type PermanentError struct{ Err error }
-
-func (e PermanentError) Error() string {
-	if e.Err == nil {
-		return "permanent provider error"
-	}
-	return e.Err.Error()
-}
-func (e PermanentError) Unwrap() error { return e.Err }
-
-func IsPermanent(err error) bool { var target PermanentError; return errors.As(err, &target) }
 
 type Store interface {
 	Claim(context.Context, string, int, time.Duration) ([]Job, error)
@@ -100,18 +71,4 @@ func RetryDelay(base, maximum time.Duration, attempt int) time.Duration {
 		return maximum
 	}
 	return delay
-}
-
-func ValidateJob(j Job) error {
-	if j.ID == "" || j.OrganizationID == "" || j.ProjectID == "" || j.ResourceID == "" ||
-		(j.Operation != "provision" && j.Operation != "delete") || j.AttemptCount < 1 || j.IdempotencyKey != j.ID ||
-		j.Payload.ResourceID != j.ResourceID || j.Payload.OrganizationID != j.OrganizationID ||
-		j.Payload.ProjectID != j.ProjectID || strings.TrimSpace(j.Payload.Provider) == "" ||
-		strings.TrimSpace(j.Payload.Name) == "" || j.Payload.Quantity < 1 {
-		return fmt.Errorf("%w: job identity or payload is inconsistent", ErrInvalidInput)
-	}
-	if len(j.Payload.Metadata) > 0 && !json.Valid(j.Payload.Metadata) {
-		return ErrInvalidInput
-	}
-	return nil
 }

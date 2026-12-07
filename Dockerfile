@@ -35,6 +35,11 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
     -o /out/mycloud-provisioning-worker ./cmd/worker/provisioning
 
+FROM go-base AS host-agent-builder
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+    -o /out/mycloud-host-agent ./cmd/host-agent
+
 FROM gcr.io/distroless/static-debian13:nonroot AS provisioning-worker-runtime
 COPY --from=provisioning-worker-builder /out/mycloud-provisioning-worker /mycloud-provisioning-worker
 USER nonroot:nonroot

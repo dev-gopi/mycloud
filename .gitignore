@@ -26,3 +26,6 @@ web/dist/
 # Generated Python bytecode
 __pycache__/
 *.py[cod]
+
+# Host-agent private keys and development PKI
+secrets/

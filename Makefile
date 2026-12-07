@@ -10,7 +10,7 @@ MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
         run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning clean-dev
+        redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -67,6 +67,16 @@ run-outbox-worker: env ## Run the invitation email outbox worker
 
 run-provisioning-worker: env ## Run the asynchronous resource provisioning worker
 	@set -a; source ./.env; set +a; $(GO) run ./cmd/worker/provisioning
+
+build-host-agent: ## Build the Linux libvirt host-agent binary
+	@mkdir -p dist
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o dist/mycloud-host-agent ./cmd/host-agent
+
+run-host-agent: env ## Run the libvirt host agent (requires Linux libvirt host and mTLS files)
+	@set -a; source ./.env; set +a; $(GO) run ./cmd/host-agent
+
+test-host-agent: ## Run host-agent and libvirt provider unit tests
+	$(GO) test -count=1 -v ./internal/hostagent ./internal/modules/provisioning
 
 build-api-image: ## Build the unprivileged MyCloud API runtime image
 	docker build --target api-runtime -t mycloud-api:local .

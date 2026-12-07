@@ -77,8 +77,13 @@ services:
     image: mycloud-provisioning-worker:local
     profiles: ["workers"]
     restart: unless-stopped
+    # The process remains unprivileged; match the host owner of mode-0600
+    # development client keys so rootless Docker works without weakening key modes.
+    user: "${LIBVIRT_WORKER_UID:-1000}:${LIBVIRT_WORKER_GID:-1000}"
     environment:
       APP_ENV: ${APP_ENV:-development}
+      # Host-side OUTBOX_DATABASE_URL remains available to `make run-provisioning-worker`.
+      # Containers must use the PostgreSQL service DNS name and internal port.
       OUTBOX_DATABASE_URL: postgres://mycloud_worker:${MYCLOUD_WORKER_DB_PASSWORD:?Set MYCLOUD_WORKER_DB_PASSWORD in .env}@postgres:5432/mycloud?sslmode=disable
       PROVISIONING_WORKER_ID: ${PROVISIONING_WORKER_ID:-}
       PROVISIONING_POLL_INTERVAL: ${PROVISIONING_POLL_INTERVAL:-5s}
@@ -87,6 +92,18 @@ services:
       PROVISIONING_RETRY_MAXIMUM: ${PROVISIONING_RETRY_MAXIMUM:-5m}
       PROVISIONING_BATCH_SIZE: ${PROVISIONING_BATCH_SIZE:-10}
       PROVISIONING_ENABLE_MOCK: ${PROVISIONING_ENABLE_MOCK:-false}
+      LIBVIRT_AGENT_ENABLED: ${LIBVIRT_AGENT_ENABLED:-false}
+      LIBVIRT_AGENT_URL: ${LIBVIRT_AGENT_URL:-}
+      LIBVIRT_REGION: ${LIBVIRT_REGION:-local-1}
+      LIBVIRT_CA_FILE: /run/mycloud/libvirt-tls/ca.crt
+      LIBVIRT_CLIENT_CERT_FILE: /run/mycloud/libvirt-tls/client.crt
+      LIBVIRT_CLIENT_KEY_FILE: /run/mycloud/libvirt-tls/client.key
+      LIBVIRT_SERVER_NAME: ${LIBVIRT_SERVER_NAME:-localhost}
+      LIBVIRT_HTTP_TIMEOUT: ${LIBVIRT_HTTP_TIMEOUT:-5m}
+    volumes:
+      - ${LIBVIRT_TLS_DIR:-./secrets/worker}:/run/mycloud/libvirt-tls:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

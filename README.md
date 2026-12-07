@@ -9,6 +9,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 - Organization/project resource quotas, reservation-backed admission accounting, idempotency, and bounded expiry through a dedicated worker role.
 - Project-scoped resource inventory with idempotent registration, quota-backed lifecycle transitions, and append-only audit history.
 - Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, and project quota reconciliation.
+- Durable provisioning/deletion jobs, a region-bound libvirt provider adapter, and an mTLS host agent that executes a constrained KVM/QEMU compute contract.
 
 ## Local prerequisites
 
@@ -26,7 +27,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 
 `scripts/bootstrap-env.sh` generates a `.env` with random local credentials and correctly aligned API, worker and migration URLs. `.env.example` documents the required settings. Do not commit `.env`; preserve `INVITATION_ENCRYPTION_KEY` when encrypted outbox events are pending.
 
-The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes. GitHub Actions builds all three runtime images (API, outbox worker and quota-expiry worker) and runs the same database-backed integration/RLS workflow on pushes and pull requests, including a rollback/reapply check.
+The apply script starts PostgreSQL, Redis and RabbitMQ, bootstraps the PostgreSQL roles, applies Goose migrations, transfers object ownership/grants, and runs unit, vet, race, integration and RLS tests. The script never deletes named volumes. GitHub Actions builds the API, outbox, quota-expiry and provisioning worker images, builds the standalone host-agent binary, and runs the database-backed integration/RLS workflow on pushes and pull requests. The host agent is built as a static Linux binary and deployed separately on a libvirt compute host; it is not placed in the control-plane Compose network or given direct database access.
 
 ## Useful commands
 
@@ -39,6 +40,9 @@ make test-rls
 make test-quota-integration
 make test-metering-integration
 make test-inventory-integration
+make test-host-agent
+make build-host-agent
+make build-provisioning-worker-image
 make migrate-status
 ```
 
@@ -50,13 +54,14 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 - `mycloud_app` cannot modify the IAM permission catalog or audit history. Its `identity.users` SELECT/INSERT/UPDATE privileges are column-scoped to OIDC synchronization and membership display; it cannot read unrelated identity timestamps or change account status or issuer/subject identifiers.
 - `mycloud_worker` processes outbox events and uses a narrow invitation-validation predicate; it cannot read tenant invitation or organization rows directly.
 - `mycloud_migrator` can explicitly `SET ROLE mycloud_owner`; neither runtime role nor `mycloud_owner` can assume `mycloud_rls`.
+- The provisioning worker reaches a compute host only over HTTPS/mTLS. The host agent uses a dedicated unprivileged OS account and fixed libvirt operations; it does not expose shell or arbitrary command execution.
 - `mycloud_rls` is `NOLOGIN`, has `BYPASSRLS`, and owns only reviewed `SECURITY DEFINER` helpers with fixed search paths and limited SELECT grants; its identity-table reads are limited to user ID, email, email-verification state, and account status.
 - Tenant context uses transaction-local PostgreSQL settings. It prevents accidental unscoped access through repository code, but it is not a defense against arbitrary SQL execution under the API database role; parameterized SQL and application authorization remain mandatory.
 
 ## Status
 
-The repository contains tenant security, quota/reservation accounting, reservation expiry, and tenant-scoped resource usage metering, and project-scoped resource inventory with lifecycle history. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. Quota usage is reservation-backed accounting; host-agent authenticated metering, production billing/pricing, and a production provisioning scheduler/provider adapter are not yet included. Inventory registration records desired resources but does not create provider resources yet. Metering events are immutable measurements; reconciliation reports drift but does not rewrite quota allocation counters.
+The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, durable resource provisioning jobs, and an initial single-region libvirt host-agent integration. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The Phase 2.0 adapter supports a constrained KVM/QEMU VM contract on a preconfigured Linux host; it is not yet a multi-host scheduler, does not enroll hosts dynamically, and does not provide production billing/pricing or authenticated host telemetry ingestion. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
 
 ## Resource provisioning
 
-Phase 1.9 adds durable asynchronous provisioning and deletion jobs. See [PHASE_1_9.md](PHASE_1_9.md) and [the provisioning guide](docs/provisioning/async-resource-provisioning.md).
+Phase 1.9 adds durable asynchronous provisioning and deletion jobs. Phase 2.0 adds a single-region libvirt provider adapter and separately deployed mTLS host agent. See [PHASE_1_9.md](PHASE_1_9.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), and [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md).

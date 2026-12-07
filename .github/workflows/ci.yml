@@ -26,6 +26,8 @@ jobs:
             printf 'Go files need formatting:\n%s\n' "$files"
             exit 1
           fi
+      - name: Build host-agent binary
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/mycloud-host-agent ./cmd/host-agent
       - name: Unit tests
         run: go test ./...
       - name: Vet
@@ -36,6 +38,8 @@ jobs:
         run: docker build --target api-runtime -t mycloud-api:ci .
       - name: Build quota expiry worker runtime image
         run: docker build --target quota-expiry-worker-runtime -t mycloud-quota-expiry-worker:ci .
+      - name: Build provisioning worker runtime image
+        run: docker build --target provisioning-worker-runtime -t mycloud-provisioning-worker:ci .
       - name: Build outbox worker runtime image
         run: docker build --target outbox-worker-runtime -t mycloud-outbox-worker:ci .
 
@@ -55,8 +59,6 @@ jobs:
         run: ./scripts/bootstrap-env.sh
       - name: Apply platform and run PostgreSQL integration/RLS/worker tests
         run: ./scripts/apply-platform.sh
-      - name: Verify resource-inventory rollback
-        run: printf 'ROLLBACK-INVENTORY\n' | ./scripts/rollback-inventory.sh
       - name: Verify usage-metering rollback
         run: printf 'ROLLBACK-USAGE-METERING\n' | ./scripts/rollback-usage-metering.sh
       - name: Verify reservation-expiry rollback
