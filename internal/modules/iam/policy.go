@@ -101,6 +101,7 @@ type PolicyApplication interface {
 	ListPolicyBindings(context.Context, string, string, string) ([]PolicyBinding, error)
 	AttachPolicy(context.Context, string, string, string, AttachPolicyInput) (PolicyBinding, error)
 	DetachPolicy(context.Context, string, string, string) error
+	ListPolicyCatalog(context.Context, string, string, string) (PolicyCatalog, error)
 }
 
 // ValidatePolicyDocument performs syntax, scope and delegation-safety checks.

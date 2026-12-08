@@ -94,6 +94,28 @@ func TestInventoryLifecycleRLSAndAuditIntegration(t *testing.T) {
 	if queuedJobs != 1 {
 		t.Fatalf("provisioning jobs=%d, want exactly one idempotent queue entry", queuedJobs)
 	}
+
+	operationPage, err := repo.ListOperations(ctx, userID, org.ID, project.ID, OperationFilters{})
+	if err != nil {
+		t.Fatalf("list project operations: %v", err)
+	}
+	if len(operationPage.Items) != 1 || operationPage.Items[0].Status != "queued" || operationPage.Items[0].ResourceID != resource.ID {
+		t.Fatalf("unexpected operation list: %+v", operationPage)
+	}
+	operation := operationPage.Items[0]
+	attempts, err := repo.ListOperationAttempts(ctx, userID, org.ID, project.ID, operation.ID)
+	if err != nil {
+		t.Fatalf("list operation attempts: %v", err)
+	}
+	if len(attempts) == 0 || attempts[len(attempts)-1].EventType != "queued" {
+		t.Fatalf("expected initial queued event, got %+v", attempts)
+	}
+	if _, err := repo.GetOperation(ctx, userID, org.ID, other.ID, operation.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-project operation read error=%v, want not found", err)
+	}
+	if _, err := apiPool.Exec(ctx, `DELETE FROM inventory.provisioning_job_events WHERE provisioning_job_id=$1::uuid`, operation.ID); err == nil {
+		t.Fatal("mycloud_app unexpectedly deleted immutable operation history")
+	}
 	if _, err := repo.Get(ctx, userID, org.ID, other.ID, resource.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-project read error=%v, want not found", err)
 	}
@@ -137,5 +159,45 @@ func TestInventoryLifecycleRLSAndAuditIntegration(t *testing.T) {
 	}
 	if _, err := apiPool.Exec(ctx, `DELETE FROM inventory.lifecycle_events WHERE resource_id=$1::uuid`, resource.ID); err == nil {
 		t.Fatal("mycloud_app unexpectedly deleted lifecycle audit events")
+	}
+
+	// Verify the full manual cleanup retry path against the database trigger:
+	// a dead-lettered delete becomes eligible, is requeued through the normal
+	// resource transition, and emits a retry_requested history event.
+	if _, err := repo.Transition(ctx, userID, org.ID, project.ID, resource.ID, TransitionInput{ToStatus: StatusDeleting}); err != nil {
+		t.Fatalf("queue resource cleanup: %v", err)
+	}
+	var deleteJobID string
+	if err := cleanupPool.QueryRow(ctx, `SELECT id::text FROM inventory.provisioning_jobs WHERE resource_id=$1::uuid AND operation='delete'`, resource.ID).Scan(&deleteJobID); err != nil {
+		t.Fatalf("load cleanup job: %v", err)
+	}
+	if _, err := cleanupPool.Exec(ctx, `UPDATE inventory.provisioning_jobs SET status='running',attempt_count=1,locked_at=statement_timestamp(),locked_by='inventory-integration-worker',updated_at=statement_timestamp() WHERE id=$1::uuid`, deleteJobID); err != nil {
+		t.Fatalf("simulate cleanup attempt: %v", err)
+	}
+	if _, err := repo.Transition(ctx, userID, org.ID, project.ID, resource.ID, TransitionInput{ToStatus: StatusFailed, FailureReason: "simulated_cleanup_failure"}); err != nil {
+		t.Fatalf("mark cleanup resource failed: %v", err)
+	}
+	if _, err := cleanupPool.Exec(ctx, `UPDATE inventory.provisioning_jobs SET status='dead_letter',locked_at=NULL,locked_by=NULL,last_error='simulated_cleanup_failure',completed_at=statement_timestamp(),updated_at=statement_timestamp() WHERE id=$1::uuid`, deleteJobID); err != nil {
+		t.Fatalf("dead-letter cleanup job: %v", err)
+	}
+	service := NewService(repo, &fakeQuota{})
+	retried, err := service.RetryOperation(ctx, userID, org.ID, project.ID, deleteJobID)
+	if err != nil {
+		t.Fatalf("retry failed cleanup operation: %v", err)
+	}
+	if retried.Status != "queued" || retried.ResourceStatus != StatusDeleting || retried.AttemptCount != 0 || retried.CanRetry {
+		t.Fatalf("cleanup retry did not reset the job safely: %+v", retried)
+	}
+	retryEvents, err := repo.ListOperationAttempts(ctx, userID, org.ID, project.ID, deleteJobID)
+	if err != nil {
+		t.Fatalf("list retried cleanup history: %v", err)
+	}
+	var sawDeadLetter, sawRetry bool
+	for _, event := range retryEvents {
+		sawDeadLetter = sawDeadLetter || event.EventType == "dead_lettered"
+		sawRetry = sawRetry || event.EventType == "retry_requested"
+	}
+	if !sawDeadLetter || !sawRetry {
+		t.Fatalf("expected dead_lettered and retry_requested history events, got %+v", retryEvents)
 	}
 }

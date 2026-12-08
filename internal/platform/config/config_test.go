@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func setBaseEnv(t *testing.T) {
 	t.Helper()
@@ -43,6 +46,47 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if len(cfg.OIDCAllowedClientIDs) != 1 || cfg.OIDCAllowedClientIDs[0] != "mycloud-web" {
 		t.Fatalf("unexpected allowed clients: %#v", cfg.OIDCAllowedClientIDs)
+	}
+}
+
+func TestLoadDefaultsImageStoreForDevelopment(t *testing.T) {
+	setBaseEnv(t)
+	t.Setenv("IMAGE_STORE_DIR", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.ImageStoreDir != filepath.Join(".dev", "image-store") {
+		t.Fatalf("ImageStoreDir = %q, want development default", cfg.ImageStoreDir)
+	}
+}
+
+func TestLoadUsesProductionImageStoreDefault(t *testing.T) {
+	setBaseEnv(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("OIDC_ISSUER_URL", "https://identity.example.test/realms/mycloud")
+	t.Setenv("IMAGE_STORE_DIR", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.ImageStoreDir != "/var/lib/mycloud/image-store" {
+		t.Fatalf("ImageStoreDir = %q, want production default", cfg.ImageStoreDir)
+	}
+}
+
+func TestLoadUsesExplicitImageStoreDirectory(t *testing.T) {
+	setBaseEnv(t)
+	t.Setenv("IMAGE_STORE_DIR", "/srv/mycloud/images")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.ImageStoreDir != "/srv/mycloud/images" {
+		t.Fatalf("ImageStoreDir = %q, want configured directory", cfg.ImageStoreDir)
 	}
 }
 

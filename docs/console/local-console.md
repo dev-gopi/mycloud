@@ -58,9 +58,11 @@ The realm's registration setting is enabled for local development. Users registe
 5. Open **Quotas & usage** and configure an organization hard limit for `compute.instances` (for example, `10`). New organizations do not receive unlimited default quotas; the resource API correctly rejects provisioning until a limit is configured. The owner can also configure the other catalog limits from this view.
 6. Open **Team & IAM** and invite another email with `member`, `admin`, `billing_admin`, or (root only) `security_auditor` role. The invitee registers/signs in with that email, verifies it and accepts the one-time invitation link. This is the IAM-user creation flow; MyCloud does not set a password for another person or create an identity-provider account on their behalf.
 7. In **Team & IAM**, add active organization members to each project and assign `viewer`, `developer` or `admin` project roles. Organization membership alone does not grant project workload permissions.
-8. Open **Audit history** to filter IAM and resource lifecycle events. Organization owners/admins and users with the `security_auditor` role can view this history.
-9. Open **Compute hosts** to register a host. The enrollment token is returned once. Copy it to the registered host's protected `/etc/mycloud/host-agent.env` file. Do not save it in source control or logs. Configure the host agent to send HTTPS heartbeats to the API.
-10. Open **Resources** and launch a compute instance in the selected project. Resource creation is asynchronous; follow its inventory status until it is `active` or `failed`.
+8. Open **IAM policies** to create organization-wide or project-scoped custom policies. Use exact actions from the catalogue and resource identifiers belonging to the selected organization/project. Policies can be attached to active users or to built-in roles whose scope matches the policy. Explicit Deny overrides role permissions and policy Allow statements.
+9. Use **Effective access simulator** to select an active organization user, permission action and organization/project scope. The console asks the API to evaluate that subject with the same authorization repository used for live requests. The simulation is read-only and does not change a policy or grant access.
+10. Open **Audit history** to filter IAM and resource lifecycle events. Organization owners/admins and users with the `security_auditor` role can view this history.
+11. Open **Compute hosts** to register a host. The enrollment token is returned once. Copy it to the registered host's protected `/etc/mycloud/host-agent.env` file. Do not save it in source control or logs. Configure the host agent to send HTTPS heartbeats to the API.
+12. Open **Resources** and launch a compute instance in the selected project. Resource creation is asynchronous; follow its inventory status until it is `active` or `failed`.
 
 ## Mock vs real compute
 
@@ -84,3 +86,6 @@ The launcher deliberately skips the provisioning worker when no provider is conf
 - Invitation tokens are read from the email URL fragment, immediately removed from browser history, kept only in the current tab, and POSTed in the authenticated request body.
 - The invitation acceptance API still requires the authenticated identity's verified email to match the invited address.
 - The console is a local development experience. To let another machine use the invite URL, change `PUBLIC_APP_URL` to a reachable HTTPS origin and add that origin and its `/auth/callback` redirect URI to the Keycloak client. The default `127.0.0.1` URL is only for a browser running on the same development machine. Use HTTPS, production identity configuration, hardened Keycloak registration/rate limits, protected secrets, and a deployment-specific security review before exposing it publicly.
+
+
+The Operations page is project-scoped and displays asynchronous provisioning and cleanup jobs, attempt history and the safe cleanup retry action. See [Resource operation history](../provisioning/operation-history.md).

@@ -1,0 +1,26 @@
+Resource operations update overlay
+
+Added or updated files:
+README.md
+RESOURCE_OPERATIONS_INSTALL.md
+api/openapi/openapi.yaml
+docs/architecture/repository-status.md
+docs/console/local-console.md
+docs/provisioning/async-resource-provisioning.md
+docs/provisioning/operation-history.md
+internal/app/api/operation_handlers.go
+internal/app/api/operation_handlers_test.go
+internal/app/api/router.go
+internal/app/console/assets/console.css
+internal/app/console/assets/console.js
+internal/app/console/console_test.go
+internal/modules/inventory/operation_service.go
+internal/modules/inventory/operation_service_test.go
+internal/modules/inventory/operations.go
+internal/modules/inventory/repository_integration_test.go
+internal/modules/inventory/types.go
+migrations/00020_provisioning_operation_history.sql
+migrations/README.md
+scripts/transfer-db-ownership.sql
+
+No existing files were deleted.

@@ -9,8 +9,8 @@ GOOSE_VERSION := v3.30.0
 MIGRATIONS_DIR := migrations
 
 .PHONY: help check-tools env infra-up infra-down infra-logs infra-ps identity-up identity-down identity-mail-up mail-up mail-down mail-logs \
-        run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
-        dev-up dev-down dev-status dev-logs redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent test-compute-integration clean-dev
+        run-api run-outbox-worker test test-integration test-rls test-quota-integration test-metering-integration test-inventory-integration test-image-integration race vet fmt tidy migrate-up migrate-down migrate-status db-shell \
+        dev-up dev-down dev-status dev-logs redis-shell rabbitmq-logs build-api-image build-outbox-worker-image build-quota-expiry-worker-image run-quota-expiry-worker test-quota-expiry-worker build-provisioning-worker-image run-provisioning-worker test-provisioning build-host-agent run-host-agent test-host-agent test-compute-integration build-image-import clean-dev
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -129,6 +129,9 @@ test-metering-integration: env ## Run PostgreSQL usage metering integration test
 test-inventory-integration: env ## Run PostgreSQL inventory lifecycle, audit and RLS integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/inventory -run '^TestInventoryLifecycleRLSAndAuditIntegration$$'
 
+test-image-integration: env ## Run image catalogue, immutable version and tenant RLS integration tests
+	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/images -run '^TestImageCatalogueRLSAndImmutableVersionsIntegration$$'
+
 test-compute-integration: env ## Run host registration, heartbeat and concurrent placement integration tests
 	@set -a; source ./.env; set +a; MYCLOUD_TEST_DATABASE_URL="$$DATABASE_URL" MYCLOUD_TEST_WORKER_DATABASE_URL="$$OUTBOX_DATABASE_URL" MYCLOUD_TEST_CLEANUP_DATABASE_URL="$$MIGRATION_DATABASE_URL" $(GO) test -count=1 -v ./internal/modules/compute -run '^TestComputePlacementCapacityReservationIntegration$$'
 
@@ -161,6 +164,10 @@ redis-shell: env ## Open a Redis CLI session
 
 rabbitmq-logs: ## Follow RabbitMQ logs
 	docker compose logs -f rabbitmq
+
+build-image-import: ## Build the operator image import utility
+	mkdir -p bin
+	$(GO) build -trimpath -o bin/mycloud-image-import ./cmd/image-import
 
 clean-dev: ## DANGEROUS: remove containers and ALL local dependency volumes
 	@echo "This permanently deletes local PostgreSQL, Redis and RabbitMQ data."

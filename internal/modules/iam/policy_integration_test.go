@@ -106,6 +106,34 @@ func TestCustomPolicyEvaluationIntegration(t *testing.T) {
 	})
 
 	repository := NewRepository(apiPool)
+	organizationCatalog, err := repository.ListPolicyCatalog(ctx, rootID, organizationID, ScopeOrganization)
+	if err != nil {
+		t.Fatalf("list organization IAM catalogue: %v", err)
+	}
+	var hasPolicyRead bool
+	for _, permission := range organizationCatalog.Permissions {
+		if permission.PermissionKey == "iam.policies.read" {
+			hasPolicyRead = true
+			break
+		}
+	}
+	if !hasPolicyRead || len(organizationCatalog.Roles) == 0 {
+		t.Fatalf("organization IAM catalogue is incomplete: %+v", organizationCatalog)
+	}
+	projectCatalog, err := repository.ListPolicyCatalog(ctx, rootID, organizationID, ScopeProject)
+	if err != nil {
+		t.Fatalf("list project IAM catalogue: %v", err)
+	}
+	var developerRoleID string
+	for _, role := range projectCatalog.Roles {
+		if role.RoleKey == "developer" {
+			developerRoleID = role.ID
+			break
+		}
+	}
+	if developerRoleID == "" {
+		t.Fatalf("project developer role missing from catalogue: %+v", projectCatalog.Roles)
+	}
 	projectResource := "mycloud:organization:" + organizationID + ":project:" + projectID
 	createPolicy := func(name, effect, action string) Policy {
 		t.Helper()
@@ -147,6 +175,18 @@ func TestCustomPolicyEvaluationIntegration(t *testing.T) {
 	}
 	if !decision.Allowed || decision.Reason != "matched_custom_policy" {
 		t.Fatalf("custom allow decision = %+v, want matched_custom_policy", decision)
+	}
+
+	rolePolicy := createPolicy("DeveloperDelete", "Allow", "compute.instances.delete")
+	if _, err := repository.AttachPolicy(ctx, rootID, organizationID, rolePolicy.ID, AttachPolicyInput{PrincipalType: "role", PrincipalID: developerRoleID}); err != nil {
+		t.Fatalf("attach policy to project developer role: %v", err)
+	}
+	decision, err = repository.Authorize(ctx, AuthorizationRequest{SubjectUserID: memberID, Action: "compute.instances.delete", Scope: Scope{Type: ScopeProject, OrganizationID: organizationID, ProjectID: projectID}})
+	if err != nil {
+		t.Fatalf("authorize role-attached custom policy: %v", err)
+	}
+	if !decision.Allowed || decision.Reason != "matched_custom_policy" {
+		t.Fatalf("role-attached policy decision = %+v, want matched_custom_policy", decision)
 	}
 
 	denyRoot := createPolicy("DenyRoot", "Deny", "compute.instances.create")

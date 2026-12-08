@@ -5,7 +5,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 ## Current implementation status
 
 - OIDC identity synchronization, organizations, projects, invitations, membership management, and audit events.
-- Scope-aware IAM RBAC, organization IAM invitations and member administration, project member administration (list/add/role/suspend/reactivate/remove), a protected organization root user, a read-only security-auditor role, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
+- Scope-aware IAM RBAC, organization IAM invitations and member administration, project member administration (list/add/role/suspend/reactivate/remove), a protected organization root user, a read-only security-auditor role, tenant-scoped custom IAM policies, policy attachments for users and roles, effective-access preview, dedicated least-privilege database roles, and PostgreSQL RLS for project and tenant data.
 - Organization/project resource quotas, reservation-backed admission accounting, idempotency, and bounded expiry through a dedicated worker role.
 - Project-scoped resource inventory with idempotent registration, quota-backed lifecycle transitions, and append-only audit history.
 - Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, project quota reconciliation, and tenant-scoped audit history over IAM and inventory lifecycle streams.
@@ -65,7 +65,7 @@ The repository contains tenant security, quota/reservation accounting, reservati
 
 ## Resource provisioning
 
-The platform includes durable asynchronous provisioning and deletion jobs, a libvirt provider adapter and separately deployed mTLS host agent, host registration with capacity telemetry and opt-in dynamic placement, project IAM APIs and console workflows, an organization audit-history API and UI, a protected root-user model, organization/project IAM workflows, and tenant-scoped custom IAM policy documents and bindings with explicit-deny precedence. See [the project IAM guide](docs/iam/project-membership-management.md), [the custom IAM policies guide](docs/iam/custom-policies.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
+The platform includes durable asynchronous provisioning and deletion jobs, a libvirt provider adapter and separately deployed mTLS host agent, host registration with capacity telemetry and opt-in dynamic placement, project IAM APIs and console workflows, an organization audit-history API and UI, a protected root-user model, organization/project IAM workflows, and tenant-scoped custom IAM policy documents and bindings with explicit-deny precedence. The browser console includes policy management, user/role attachments and an effective-access preview, plus a project-scoped Operations page with provisioning attempt history and guarded cleanup retry. See [the project IAM guide](docs/iam/project-membership-management.md), [the custom IAM policies guide](docs/iam/custom-policies.md), and [the IAM console guide](docs/iam/console-management.md), [the asynchronous provisioning guide](docs/provisioning/async-resource-provisioning.md), [the libvirt host-agent guide](docs/provisioning/libvirt-host-agent.md), and [the host registration and placement guide](docs/compute/host-registration-and-placement.md).
 
 ## Local browser console
 
@@ -83,3 +83,6 @@ Open the Console URL printed by `./scripts/mycloud-dev.sh up` (it follows `HTTP_
 ## Repository implementation map
 
 See [repository status and planned module boundaries](docs/architecture/repository-status.md) before adding new packages. That document distinguishes implemented capabilities, partial capabilities, deliberate extension points, and production-hardening work. Empty-directory markers are not proof that an adjacent feature is absent; for example, organization/project behavior belongs to `internal/modules/tenancy`, and placement currently belongs to `internal/modules/compute` plus the provisioning worker.
+
+
+Resource operation detail, attempt history and safe cleanup retry are described in [Resource operation history](docs/provisioning/operation-history.md). For migration, ownership, and local verification steps, see [Resource operations installation](RESOURCE_OPERATIONS_INSTALL.md).

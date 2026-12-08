@@ -52,3 +52,6 @@ docker compose exec postgres psql -U postgres -d mycloud -c \"SELECT status,oper
 ## Libvirt integration
 
 The `libvirt` provider is implemented by a separate mTLS host agent on a Linux KVM/QEMU host. The worker must be configured with `LIBVIRT_AGENT_ENABLED=true`, the client certificate and CA, and an exact `LIBVIRT_REGION`. The host agent validates the compute metadata contract and only creates/deletes a constrained VM definition. See [the libvirt host-agent guide](libvirt-host-agent.md) before enabling this adapter.
+
+
+Customer-facing operation status, immutable attempt history and safe cleanup retry are documented in [Resource operation history](operation-history.md).

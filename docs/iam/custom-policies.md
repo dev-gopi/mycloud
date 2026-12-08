@@ -12,7 +12,7 @@ Customer-managed policy documents extend the existing MyCloud role/permission ca
 
 Policy administration is always role-managed. Custom policies cannot grant or deny the reserved IAM/ownership actions `iam.policies.manage`, `iam.policies.read`, `iam.role_bindings.manage`, `organizations.members.manage` or `organizations.delete`.
 
-The policy editor and simulator are not part of the browser console yet; this module exposes the policy backend and API.
+The browser console includes an IAM policies workspace for creating, editing and deleting policy documents, attaching policies to active organization/project users or matching-scope built-in roles, and detaching existing bindings. Its effective-access preview calls the same server-side authorization repository used by request middleware; it does not implement policy evaluation in JavaScript or grant access.
 
 ## Policy document
 
@@ -65,6 +65,10 @@ All endpoints require OIDC authentication. Policy reads require `iam.policies.re
 | GET | `/api/v1/organizations/{organizationID}/iam/policies/{policyID}/bindings` | List user/role attachments |
 | POST | Same bindings endpoint | Attach policy to a user or role |
 | DELETE | `/api/v1/organizations/{organizationID}/iam/policies/bindings/{bindingID}` | Detach a policy |
+| GET | `/api/v1/organizations/{organizationID}/iam/policies/catalog?scope_type=organization` | Read built-in roles and exact organization permission actions |
+| GET | `/api/v1/organizations/{organizationID}/iam/policies/catalog?scope_type=project` | Read built-in project roles and project permission actions |
+| POST | `/api/v1/organizations/{organizationID}/iam/evaluate` | Preview effective access for an active organization member and action |
+| POST | `/api/v1/organizations/{organizationID}/iam/compare` | Compare up to 100 permissions for two active users at organization or project scope |
 
 Create request example:
 
@@ -129,4 +133,9 @@ The PostgreSQL test exercises custom Allow, explicit Deny over an existing role 
 
 ## Out of scope
 
-ABAC conditions, resource tags, custom roles, service control policies, policy simulation, permission caching, policy version rollback and a browser-console editor are future capabilities. Do not advertise them as implemented.
+ABAC conditions, resource tags, customer-defined roles, service control policies, permission caching, policy version rollback and policy export are future capabilities. The guided browser editor, effective-access simulator and two-user permission comparison are implemented.
+
+
+## Guided console editor
+
+The console provides a guided statement builder for effects, exact permission actions and resource identifiers. It generates a read-only JSON preview and sends the resulting policy document to the same API validation path used by direct clients. The console also exposes the live effective-access simulator and a two-user permission comparison. See [IAM policy administration](console-management.md) for the browser workflow and endpoint contract.

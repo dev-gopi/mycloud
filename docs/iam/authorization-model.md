@@ -72,4 +72,11 @@ Custom policy documents are tenant-owned and can be organization-scoped or restr
 
 Policy administration remains role-managed (`iam.policies.read` and `iam.policies.manage`) and cannot be delegated by custom documents. Policy creation/update/attachment changes append immutable audit events in the same transaction. Policy bindings to users are checked for active organization membership and, for project policies, active project membership both in the service and in database RLS.
 
-Custom policies are currently an authorization backend/API feature; the browser console does not yet include a full policy editor or policy simulator. ABAC conditions, resource tags, policy simulation, policy caching, customer-defined roles, service control policies and policy export are future work.
+The browser console provides a guided custom-policy editor, a live effective-access simulator and a read-only comparison of two users across selected organization or project permissions. The API remains authoritative for policy validation and evaluation. ABAC conditions, resource tags, policy caching, customer-defined roles, service control policies and policy export are future work.
+
+
+## Access explanations and comparison
+
+The effective-access API reports a stable reason alongside the boolean decision: `matched_role_permission`, `matched_custom_policy`, `explicit_policy_deny`, or `no_matching_role_or_policy`. These reason values explain the decision path and do not change the result.
+
+The user comparison endpoint accepts two distinct users, an organization or project scope, and up to 100 exact permission catalogue actions. Each subject/action pair is passed through the same `Authorizer` used by protected API routes. The endpoint is read-only and fails closed on evaluation errors. Project comparisons require an explicit project ID; organization-level results do not include one.

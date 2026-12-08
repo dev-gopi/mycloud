@@ -1,0 +1,31 @@
+MyCloud image catalogue overlay
+Apply this archive to the existing repository root. Preserve database volumes.
+The install guide removes the now-redundant internal/modules/images/.gitkeep marker.
+
+.env.example
+Dockerfile
+IMAGE_CATALOGUE_INSTALL.md
+Makefile
+README.md
+api/openapi/openapi.yaml
+cmd/image-import/main.go
+cmd/image-import/main_test.go
+docs/architecture/repository-status.md
+docs/compute/image-catalogue.md
+docs/database/rls-helper-privileges.md
+internal/app/api/image_handlers.go
+internal/app/api/router.go
+internal/app/api/server.go
+internal/app/console/assets/console.js
+internal/modules/images/README.md
+internal/modules/images/filestore.go
+internal/modules/images/filestore_test.go
+internal/modules/images/repository.go
+internal/modules/images/repository_integration_test.go
+internal/modules/images/service.go
+internal/modules/images/types.go
+internal/modules/images/types_test.go
+internal/platform/config/config.go
+internal/platform/config/config_test.go
+migrations/00022_image_catalogue.sql
+scripts/transfer-db-ownership.sql

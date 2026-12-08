@@ -95,6 +95,49 @@ type LifecycleEvent struct {
 	OccurredAt  time.Time `json:"occurred_at"`
 }
 
+// Operation describes a durable asynchronous operation associated with a resource.
+type Operation struct {
+	ID             string     `json:"id"`
+	ResourceID     string     `json:"resource_id"`
+	ResourceName   string     `json:"resource_name"`
+	ResourceType   string     `json:"resource_type"`
+	Operation      string     `json:"operation"`
+	Status         string     `json:"status"`
+	ResourceStatus string     `json:"resource_status"`
+	AttemptCount   int        `json:"attempt_count"`
+	MaxAttempts    int        `json:"max_attempts"`
+	AvailableAt    time.Time  `json:"available_at"`
+	LastError      string     `json:"last_error,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	CompletedAt    *time.Time `json:"completed_at,omitempty"`
+	CanRetry       bool       `json:"can_retry"`
+}
+
+// OperationAttempt is an immutable record of an operation queue or worker event.
+type OperationAttempt struct {
+	ID           string    `json:"id"`
+	OperationID  string    `json:"operation_id"`
+	ResourceID   string    `json:"resource_id"`
+	EventType    string    `json:"event_type"`
+	Status       string    `json:"status"`
+	AttemptCount int       `json:"attempt_count"`
+	ErrorMessage string    `json:"error_message,omitempty"`
+	AvailableAt  time.Time `json:"available_at"`
+	OccurredAt   time.Time `json:"occurred_at"`
+}
+
+type OperationFilters struct {
+	Status    string `json:"status,omitempty"`
+	PageSize  int    `json:"page_size,omitempty"`
+	PageToken string `json:"page_token,omitempty"`
+}
+
+type OperationPage struct {
+	Items         []Operation `json:"items"`
+	NextPageToken string      `json:"next_page_token,omitempty"`
+}
+
 type Repository interface {
 	Create(context.Context, string, string, string, CreateInput, string) (Resource, error)
 	Get(context.Context, string, string, string, string) (Resource, error)
@@ -109,6 +152,23 @@ type Application interface {
 	List(context.Context, string, string, string) ([]Resource, error)
 	Transition(context.Context, string, string, string, string, TransitionInput) (Resource, error)
 	ListEvents(context.Context, string, string, string, string) ([]LifecycleEvent, error)
+}
+
+// OperationRepository is kept separate from the resource repository contract so
+// implementations and tests can add operation history without changing callers
+// that only manage inventory records.
+type OperationRepository interface {
+	ListOperations(context.Context, string, string, string, OperationFilters) (OperationPage, error)
+	GetOperation(context.Context, string, string, string, string) (Operation, error)
+	ListOperationAttempts(context.Context, string, string, string, string) ([]OperationAttempt, error)
+}
+
+// OperationApplication exposes customer-facing operation history and safe retry.
+type OperationApplication interface {
+	ListOperations(context.Context, string, string, string, OperationFilters) (OperationPage, error)
+	GetOperation(context.Context, string, string, string, string) (Operation, error)
+	ListOperationAttempts(context.Context, string, string, string, string) ([]OperationAttempt, error)
+	RetryOperation(context.Context, string, string, string, string) (Operation, error)
 }
 
 func ValidateScope(userID, organizationID, projectID string) error {
@@ -149,6 +209,24 @@ func ValidateTransitionInput(input TransitionInput) error {
 	}
 	return nil
 }
+func ValidateOperationFilters(filters OperationFilters) (OperationFilters, error) {
+	if filters.PageSize == 0 {
+		filters.PageSize = 50
+	}
+	if filters.PageSize < 1 || filters.PageSize > 100 {
+		return OperationFilters{}, ErrInvalidInput
+	}
+	switch filters.Status {
+	case "", "queued", "running", "retrying", "succeeded", "dead_letter":
+	default:
+		return OperationFilters{}, ErrInvalidInput
+	}
+	if filters.PageToken != "" && !uuidPattern.MatchString(filters.PageToken) {
+		return OperationFilters{}, ErrInvalidInput
+	}
+	return filters, nil
+}
+
 func ValidateTransition(from, to string) error {
 	allowed := map[string]map[string]bool{
 		StatusPending:      {StatusProvisioning: true, StatusFailed: true, StatusDeleting: true},

@@ -93,6 +93,53 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/iam/policies/catalog:
+    get:
+      tags: [IAM Policies]
+      summary: List built-in roles and permission actions for an IAM policy scope
+      description: Requires iam.policies.read. Returns only the read-only system role and permission catalogue for the requested scope.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - name: scope_type
+          in: query
+          required: true
+          schema: { type: string, enum: [organization, project] }
+      responses:
+        '200': { description: IAM catalogue, content: { application/json: { schema: { $ref: '#/components/schemas/IAMPolicyCatalog' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/iam/evaluate:
+    post:
+      tags: [IAM Policies]
+      summary: Preview effective access for an organization member
+      description: Requires iam.policies.read. Evaluates the same deny-by-default authorization decision point used by API middleware; does not grant or mutate access.
+      parameters: [{ $ref: '#/components/parameters/OrganizationID' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvaluateIAMAccessInput' }
+      responses:
+        '200': { description: Effective access decision, content: { application/json: { schema: { $ref: '#/components/schemas/EvaluateIAMAccessResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Authorization could not be evaluated }
+  /organizations/{organizationID}/iam/compare:
+    post:
+      tags: [IAM Policies]
+      summary: Compare effective permission access for two organization members
+      description: Requires iam.policies.read. Evaluates the same exact permission actions for two different users at organization or project scope. This operation is read-only and uses the live authorization decision point.
+      parameters: [{ $ref: '#/components/parameters/OrganizationID' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompareIAMAccessInput' }
+      responses:
+        '200': { description: Effective access comparison, content: { application/json: { schema: { $ref: '#/components/schemas/CompareIAMAccessResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Authorization could not be evaluated }
   /organizations/{organizationID}/iam/policies:
     get:
       tags: [IAM Policies]
@@ -538,6 +585,59 @@ paths:
       responses:
         '200': { description: Resource lifecycle history }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/operations:
+    get:
+      tags: [Provisioning]
+      summary: List asynchronous resource operations in a project
+      description: Returns durable operation state, attempt counters, last failure details and whether a failed cleanup can be retried. Results use keyset pagination.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [queued, running, retrying, succeeded, dead_letter] } }
+        - { name: page_size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: page_token, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Project operation history, content: { application/json: { schema: { $ref: '#/components/schemas/OperationPage' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /organizations/{organizationID}/projects/{projectID}/operations/{operationID}:
+    get:
+      tags: [Provisioning]
+      summary: Get an asynchronous operation
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { name: operationID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Operation state and retry eligibility, content: { application/json: { schema: { $ref: '#/components/schemas/ProvisioningOperation' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/projects/{projectID}/operations/{operationID}/attempts:
+    get:
+      tags: [Provisioning]
+      summary: List immutable operation attempt and queue events
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { name: operationID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Operation attempt history, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ProvisioningOperationEvent' } } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/projects/{projectID}/operations/{operationID}/retry:
+    post:
+      tags: [Provisioning]
+      summary: Retry a failed cleanup operation
+      description: Only dead-lettered delete operations whose resource remains failed can be retried. Provisioning retries are not exposed because they require a fresh quota reservation and a separate recovery decision.
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { name: operationID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202': { description: Cleanup operation returned to the queue, content: { application/json: { schema: { $ref: '#/components/schemas/ProvisioningOperation' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Operation is not eligible for manual retry }
   /organizations/{organizationID}/compute/hosts:
     get:
       tags: [Compute]
@@ -603,6 +703,75 @@ paths:
         '204': { description: Heartbeat accepted }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /organizations/{organizationID}/images:
+    get:
+      tags: [Images]
+      summary: List organization machine images and versions
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      responses:
+        '200': { description: Image list, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Image' } } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Images]
+      summary: Create an organization machine image catalogue entry
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateImageInput' }
+      responses:
+        '201': { description: Created image, content: { application/json: { schema: { $ref: '#/components/schemas/Image' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Image slug already exists }
+  /organizations/{organizationID}/images/{imageID}:
+    get:
+      tags: [Images]
+      summary: Get an organization machine image and its versions
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { name: imageID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Image details, content: { application/json: { schema: { $ref: '#/components/schemas/Image' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationID}/images/{imageID}/versions:
+    post:
+      tags: [Images]
+      summary: Register a draft QCOW2 version for an organization image
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { name: imageID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterImageVersionInput' }
+      responses:
+        '201': { description: Registered draft image version, content: { application/json: { schema: { $ref: '#/components/schemas/ImageVersion' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version tag already exists or image blob is missing from the store }
+        '422': { description: Stored image blob digest or size does not match }
+  /organizations/{organizationID}/images/{imageID}/versions/{versionID}/publish:
+    post:
+      tags: [Images]
+      summary: Re-hash and publish a draft image version
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { name: imageID, in: path, required: true, schema: { type: string, format: uuid } }, { name: versionID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Published image version, content: { application/json: { schema: { $ref: '#/components/schemas/ImageVersion' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Image version is not draft or blob is missing }
+        '422': { description: Stored image blob digest or size does not match }
+  /organizations/{organizationID}/images/{imageID}/versions/{versionID}/deprecate:
+    post:
+      tags: [Images]
+      summary: Deprecate a published image version
+      parameters: [ { $ref: '#/components/parameters/OrganizationID' }, { name: imageID, in: path, required: true, schema: { type: string, format: uuid } }, { name: versionID, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Deprecated image version, content: { application/json: { schema: { $ref: '#/components/schemas/ImageVersion' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Image version cannot be deprecated from its current state }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -754,6 +923,44 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/QuotaView' } }
+    ProvisioningOperation:
+      type: object
+      required: [id, resource_id, resource_name, resource_type, operation, status, resource_status, attempt_count, max_attempts, available_at, created_at, updated_at, can_retry]
+      properties:
+        id: { type: string, format: uuid }
+        resource_id: { type: string, format: uuid }
+        resource_name: { type: string }
+        resource_type: { type: string }
+        operation: { type: string, enum: [provision, delete] }
+        status: { type: string, enum: [queued, running, retrying, succeeded, dead_letter] }
+        resource_status: { type: string }
+        attempt_count: { type: integer, minimum: 0 }
+        max_attempts: { type: integer, minimum: 1, maximum: 20 }
+        available_at: { type: string, format: date-time }
+        last_error: { type: string, maxLength: 512 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time, nullable: true }
+        can_retry: { type: boolean }
+    OperationPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ProvisioningOperation' } }
+        next_page_token: { type: string, format: uuid }
+    ProvisioningOperationEvent:
+      type: object
+      required: [id, operation_id, resource_id, event_type, status, attempt_count, available_at, occurred_at]
+      properties:
+        id: { type: string, format: uuid }
+        operation_id: { type: string, format: uuid }
+        resource_id: { type: string, format: uuid }
+        event_type: { type: string, enum: [queued, attempt_started, retry_scheduled, operation_succeeded, dead_lettered, retry_requested, baseline_snapshot] }
+        status: { type: string, enum: [queued, running, retrying, succeeded, dead_letter] }
+        attempt_count: { type: integer, minimum: 0 }
+        error_message: { type: string, maxLength: 512 }
+        available_at: { type: string, format: date-time }
+        occurred_at: { type: string, format: date-time }
     AuditEvent:
       type: object
       required: [id, source, organization_id, actor_user_id, action, metadata, occurred_at]
@@ -824,6 +1031,103 @@ components:
         updated_by_user_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    IAMPolicyCatalog:
+      type: object
+      required: [scope_type, roles, permissions]
+      properties:
+        scope_type: { type: string, enum: [organization, project] }
+        roles: { type: array, items: { $ref: '#/components/schemas/IAMRoleCatalogItem' } }
+        permissions: { type: array, items: { $ref: '#/components/schemas/IAMPermissionCatalogItem' } }
+    IAMRoleCatalogItem:
+      type: object
+      required: [id, scope_type, role_key, display_name, is_system]
+      properties:
+        id: { type: string, format: uuid }
+        scope_type: { type: string, enum: [organization, project] }
+        role_key: { type: string }
+        display_name: { type: string }
+        is_system: { type: boolean }
+    IAMPermissionCatalogItem:
+      type: object
+      required: [scope_type, permission_key, description]
+      properties:
+        scope_type: { type: string, enum: [organization, project] }
+        permission_key: { type: string }
+        description: { type: string }
+    EvaluateIAMAccessInput:
+      type: object
+      additionalProperties: false
+      required: [subject_user_id, action, scope_type]
+      properties:
+        subject_user_id: { type: string, format: uuid }
+        action: { type: string, description: Exact permission catalogue key }
+        scope_type: { type: string, enum: [organization, project] }
+        project_id: { type: string, format: uuid, description: Required when scope_type is project }
+    EvaluateIAMAccessResult:
+      type: object
+      required: [subject_user_id, action, scope_type, organization_id, decision]
+      properties:
+        subject_user_id: { type: string, format: uuid }
+        action: { type: string }
+        scope_type: { type: string, enum: [organization, project] }
+        organization_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        decision:
+          type: object
+          required: [allowed]
+          properties:
+            allowed: { type: boolean }
+            reason: { type: string }
+    CompareIAMAccessInput:
+      type: object
+      additionalProperties: false
+      required: [subject_user_ids, actions, scope_type]
+      properties:
+        subject_user_ids:
+          type: array
+          minItems: 2
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        actions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, description: Exact permission catalogue key }
+        scope_type: { type: string, enum: [organization, project] }
+        project_id: { type: string, format: uuid, description: Required when scope_type is project }
+    CompareIAMAccessResult:
+      type: object
+      required: [scope_type, organization_id, subjects]
+      properties:
+        scope_type: { type: string, enum: [organization, project] }
+        organization_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        subjects:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/ComparedIAMSubject' }
+    ComparedIAMSubject:
+      type: object
+      required: [subject_user_id, decisions]
+      properties:
+        subject_user_id: { type: string, format: uuid }
+        decisions:
+          type: array
+          items: { $ref: '#/components/schemas/ComparedIAMDecision' }
+    ComparedIAMDecision:
+      type: object
+      required: [action, decision]
+      properties:
+        action: { type: string }
+        decision:
+          type: object
+          required: [allowed]
+          properties:
+            allowed: { type: boolean }
+            reason: { type: string }
     IAMPolicyPage:
       type: object
       required: [items]
@@ -947,3 +1251,49 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/ReconciliationItem' } }
     MemberPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Member' } }, next_page_token: { type: string, format: uuid } } }
+    CreateImageInput:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        slug: { type: string, minLength: 1, maxLength: 63 }
+        description: { type: string, maxLength: 1024 }
+    RegisterImageVersionInput:
+      type: object
+      required: [version, format, architecture, minimum_disk_gib, size_bytes, sha256_digest]
+      properties:
+        version: { type: string }
+        format: { type: string, enum: [qcow2] }
+        architecture: { type: string, enum: [x86_64, aarch64] }
+        minimum_disk_gib: { type: integer, minimum: 1, maximum: 10000 }
+        size_bytes: { type: integer, minimum: 4, maximum: 214748364800 }
+        sha256_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+    Image:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        created_by_user_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        versions: { type: array, items: { $ref: '#/components/schemas/ImageVersion' } }
+    ImageVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        image_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        version: { type: string }
+        format: { type: string, enum: [qcow2] }
+        architecture: { type: string, enum: [x86_64, aarch64] }
+        minimum_disk_gib: { type: integer }
+        size_bytes: { type: integer }
+        sha256_digest: { type: string }
+        status: { type: string, enum: [draft, published, deprecated] }
+        created_by_user_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        published_at: { type: string, format: date-time }
+        deprecated_at: { type: string, format: date-time }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ type Config struct {
 	HTTPAddr                  string
 	LogLevel                  string
 	DatabaseURL               string
+	ImageStoreDir             string
 	DBMaxConns                int32
 	DBConnectTimeout          time.Duration
 	HTTPReadTimeout           time.Duration
@@ -88,6 +90,7 @@ func load(requireOIDC bool, databaseEnv string, requireInvitationEncryptionKey b
 		HTTPAddr:                  stringEnv("HTTP_ADDR", "127.0.0.1:8080"),
 		LogLevel:                  strings.ToLower(stringEnv("LOG_LEVEL", "info")),
 		DatabaseURL:               strings.TrimSpace(os.Getenv(databaseEnv)),
+		ImageStoreDir:             strings.TrimSpace(os.Getenv("IMAGE_STORE_DIR")),
 		DBMaxConns:                maxConns,
 		DBConnectTimeout:          5 * time.Second,
 		HTTPReadTimeout:           10 * time.Second,
@@ -101,6 +104,13 @@ func load(requireOIDC bool, databaseEnv string, requireInvitationEncryptionKey b
 		InvitationEncryptionKeyID: encryptionKeyID,
 	}
 
+	if cfg.ImageStoreDir == "" {
+		if cfg.AppEnv == "development" {
+			cfg.ImageStoreDir = filepath.Join(".dev", "image-store")
+		} else {
+			cfg.ImageStoreDir = "/var/lib/mycloud/image-store"
+		}
+	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("%s is required", databaseEnv)
 	}

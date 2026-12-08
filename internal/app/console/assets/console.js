@@ -14,7 +14,8 @@
   const state = {
     config: null, discovery: null, user: null, organizations: [], organization: null,
     projects: [], project: null, page: 'overview', members: [], invitations: [], projectMembers: [], auditEvents: [], auditFilters: {},
-    hosts: [], resources: [], quotas: [], usage: null, loading: false,
+    iamPolicies: [], iamCatalog: { organization: null, project: null }, iamBindingMembers: [], iamSelectedPolicy: null, iamCanManage: false, iamEvaluation: null, iamComparison: null,
+    hosts: [], images: [], resources: [], operations: [], quotas: [], usage: null, loading: false,
     menuOpen: false, mobileOpen: false, onboarding: false,
   };
 
@@ -24,6 +25,7 @@
     resources: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 6.5h.01M7 17.5h.01"/>',
     team: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20"/>',
     compute: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 6.5h.01M7 17.5h.01M17 6.5h1M17 17.5h1"/>',
+    images: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
     quotas: '<path d="M4 19V5M4 19h17M8 15v-4M13 15V7M18 15V3"/>',
     audit: '<path d="M4 19V5M4 19h17M7 15l3-4 3 2 5-7"/><circle cx="18" cy="6" r="1.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.8-.6a8 8 0 0 1-1.5.9l-.3 1.9h-2.8l-.3-1.9a8 8 0 0 1-1.5-.9l-1.8.6-1.4-2.4L7.5 15a8 8 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.8.6a8 8 0 0 1 1.5-.9l.3-1.9h2.8l.3 1.9a8 8 0 0 1 1.5.9l1.8-.6 1.4 2.4-1.4 1.1a8 8 0 0 1-.1 1.8Z"/>',
@@ -216,6 +218,7 @@
   }
 
   function showModal(title, body) {
+    modal.classList.toggle('modal-wide', body.includes('data-form="iam-policy-save"'));
     modalContent.innerHTML = `<div class="modal-head"><h2 class="modal-title">${esc(title)}</h2><button class="modal-x" type="button" data-action="close-modal" aria-label="Close">×</button></div><div class="modal-body">${body}</div>`;
     if (typeof modal.showModal === 'function') modal.showModal();
     else modal.setAttribute('open', '');
@@ -262,8 +265,8 @@
     app.innerHTML = `<div class="app-shell">
       <aside class="sidebar ${state.mobileOpen ? 'open' : ''}" id="sidebar">
         <div class="brand-row"><div class="brand-mark">M</div><div><div class="brand-word">MyCloud</div><div class="brand-caption">CLOUD CONTROL PLANE</div></div></div>
-        <div class="workspace-label">Workspace</div><div class="nav-group">${navItem('overview','Overview','overview')}${navItem('projects','Projects','projects')}${navItem('resources','Resources','resources')}</div>
-        <div class="workspace-label">Access & infrastructure</div><div class="nav-group">${navItem('team','Team & IAM','team')}${navItem('audit','Audit history','audit')}${navItem('compute','Compute hosts','compute')}${navItem('quotas','Quotas & usage','quotas')}</div>
+        <div class="workspace-label">Workspace</div><div class="nav-group">${navItem('overview','Overview','overview')}${navItem('projects','Projects','projects')}${navItem('resources','Resources','resources')}${navItem('operations','Operations','compute')}</div>
+        <div class="workspace-label">Access & infrastructure</div><div class="nav-group">${navItem('team','Team & IAM','team')}${navItem('iam','IAM policies','settings')}${navItem('audit','Audit history','audit')}${navItem('compute','Compute hosts','compute')}${navItem('images','Images','images')}${navItem('quotas','Quotas & usage','quotas')}</div>
         <div class="nav-spacer"></div><div class="sidebar-bottom"><span class="online-dot"></span>MyCloud API console<br><span>Local control plane · ${esc(state.config.app_name)}</span></div>
       </aside><div class="mobile-overlay ${state.mobileOpen ? 'show' : ''}" data-action="mobile-close"></div>
       <section class="main-shell"><header class="topbar"><div class="top-left"><button class="icon-button mobile-menu" data-action="mobile-toggle">☰</button><span class="breadcrumb">MyCloud <span style="color:#c2cad5">/</span> ${esc(pageLabel())}</span></div><div class="top-right">
@@ -272,7 +275,7 @@
       </div></header><main class="content">${content}<div class="footer-note">MyCloud Control Plane · API-backed console · Local development</div></main></section></div>`;
   }
 
-  function pageLabel() { return ({ overview: 'Overview', projects: 'Projects', resources: 'Resources', team: 'Team & IAM', audit: 'Audit history', compute: 'Compute hosts', quotas: 'Quotas & usage', account: 'Account' })[state.page] || 'Overview'; }
+  function pageLabel() { return ({ overview: 'Overview', projects: 'Projects', resources: 'Resources', operations: 'Operations', team: 'Team & IAM', iam: 'IAM policies', audit: 'Audit history', compute: 'Compute hosts', images: 'Images', quotas: 'Quotas & usage', account: 'Account' })[state.page] || 'Overview'; }
   function pageHead(title, subtitle, action = '') { return `<div class="page-head"><div><div class="eyebrow">${esc(state.organization?.name || 'MyCloud workspace')}</div><h1 class="page-title">${title}</h1><p class="page-subtitle">${subtitle}</p></div><div class="button-row">${action}</div></div>`; }
   function panel(title, body, note = '') { return `<section class="panel"><div class="panel-head"><div><h3 class="panel-title">${title}</h3>${note ? `<div class="panel-note">${note}</div>` : ''}</div></div><div class="panel-body">${body}</div></section>`; }
   function statusBadge(value) { const normalized = String(value || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, ''); return `<span class="status status-${esc(normalized)}">${esc(human(value))}</span>`; }
@@ -293,9 +296,12 @@
       switch (state.page) {
         case 'projects': content = await pageProjects(); break;
         case 'resources': content = await pageResources(); break;
+        case 'operations': content = await pageOperations(); break;
         case 'team': content = await pageTeam(); break;
+        case 'iam': content = await pageIAM(); break;
         case 'audit': content = await pageAudit(); break;
         case 'compute': content = await pageCompute(); break;
+        case 'images': content = await pageImages(); break;
         case 'quotas': content = await pageQuotas(); break;
         case 'account': content = pageAccount(); break;
         default: state.page = 'overview'; content = await pageOverview();
@@ -345,7 +351,33 @@
     const result = await api(`${projectBase()}/resources`);
     state.resources = result.items || [];
     const rows = state.resources.map((r) => `<tr><td><span class="strong">${esc(r.name)}</span><div class="muted mono">${esc(r.resource_type)} · ${esc(String(r.id).slice(0, 8))}</div></td><td>${esc(r.provider)}</td><td>${esc(r.region)}</td><td>${fmtNumber(r.quantity)}</td><td>${statusBadge(r.status)}</td><td>${fmtDate(r.updated_at)}</td><td>${['pending','provisioning','active','failed'].includes(r.status) ? `<button class="btn btn-danger btn-small" data-action="delete-resource" data-id="${esc(r.id)}">Delete</button>` : ''}</td></tr>`).join('');
-    return `${pageHead('Resources', `Inventory and lifecycle for project ${state.project.name}.`, `<button class="btn btn-primary" data-action="create-resource">＋ Launch instance</button>`)}${panel('Resource inventory', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Name / type</th><th>Provider</th><th>Region</th><th>Qty</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty-row">No resources have been created in this project.</td></tr>`}</tbody></table></div>`, `${state.resources.length} resources · ${state.project.name}`)}<div class="notice warn">A resource request is asynchronous. A successful API response means the inventory record and job were accepted; watch the status until it becomes active or failed. For real VMs, the libvirt host agent and dynamic placement must be configured.</div>`;
+    return `${pageHead('Resources', `Inventory and lifecycle for project ${state.project.name}.`, `<button class="btn btn-secondary" data-action="navigate" data-page="operations">View operations</button><button class="btn btn-primary" data-action="create-resource">＋ Launch instance</button>`)}${panel('Resource inventory', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Name / type</th><th>Provider</th><th>Region</th><th>Qty</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty-row">No resources have been created in this project.</td></tr>`}</tbody></table></div>`, `${state.resources.length} resources · ${state.project.name}`)}<div class="notice warn">A resource request is asynchronous. A successful API response means the inventory record and job were accepted; watch the status until it becomes active or failed. For real VMs, the libvirt host agent and dynamic placement must be configured.</div>`;
+  }
+
+  async function pageOperations() {
+    if (!state.project) return `${pageHead('Operations', 'Inspect provisioning and cleanup jobs for a selected project.')}<div class="empty-state"><div class="empty-icon">${svg('compute')}</div><h3>Select a project first</h3><p>Asynchronous operations are scoped to a project.</p><button class="btn btn-primary" data-action="navigate" data-page="projects">Choose project</button></div>`;
+    const params = new URLSearchParams({ page_size: '100' });
+    const result = await api(`${projectBase()}/operations?${params.toString()}`);
+    state.operations = result.items || [];
+    const rows = state.operations.map((operation) => `<tr>
+      <td><span class="strong">${esc(operation.resource_name)}</span><div class="muted mono">${esc(operation.resource_type)} · ${esc(String(operation.resource_id).slice(0, 8))}</div></td>
+      <td>${esc(human(operation.operation))}</td><td>${statusBadge(operation.status)}</td>
+      <td>${fmtNumber(operation.attempt_count)} / ${fmtNumber(operation.max_attempts)}</td>
+      <td>${operation.last_error ? `<span class="operation-error" title="${esc(operation.last_error)}">${esc(operation.last_error)}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${fmtDate(operation.updated_at)}</td>
+      <td><div class="button-row"><button class="btn btn-secondary btn-small" data-action="operation-details" data-id="${esc(operation.id)}">Details</button>${operation.can_retry ? `<button class="btn btn-primary btn-small" data-action="retry-operation" data-id="${esc(operation.id)}">Retry cleanup</button>` : ''}</div></td>
+    </tr>`).join('');
+    return `${pageHead('Operations', `Provisioning and cleanup activity for ${state.project.name}.`, `<button class="btn btn-secondary" data-action="refresh">Refresh</button>`)}${panel('Recent operations', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Resource</th><th>Operation</th><th>Status</th><th>Attempts</th><th>Latest failure</th><th>Updated</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="empty-row">No asynchronous operations have been created in this project.</td></tr>'}</tbody></table></div>`, `${state.operations.length} operations · newest first`)}<div class="notice">Provisioning retries happen automatically within the configured attempt limit. Manual retry is available only for a cleanup operation that reached the dead-letter state; provisioning retries require quota and resource recovery checks.</div>`;
+  }
+
+  async function openOperationDetails(operationID) {
+    const [operation, attemptResult] = await Promise.all([
+      api(`${projectBase()}/operations/${encodeURIComponent(operationID)}`),
+      api(`${projectBase()}/operations/${encodeURIComponent(operationID)}/attempts`),
+    ]);
+    const attempts = attemptResult.items || [];
+    const timeline = attempts.map((item) => `<div class="operation-event"><div class="operation-event-head"><strong>${esc(human(item.event_type))}</strong>${statusBadge(item.status)}</div><div class="muted">Attempt ${fmtNumber(item.attempt_count)} · ${fmtDate(item.occurred_at)}</div>${item.error_message ? `<pre class="operation-event-error">${esc(item.error_message)}</pre>` : ''}${item.event_type === 'retry_scheduled' ? `<div class="field-help">Next eligible run: ${fmtDate(item.available_at)}</div>` : ''}</div>`).join('');
+    showModal('Operation details', `<div class="host-metrics"><div class="metric-mini"><strong>${esc(human(operation.operation))}</strong><span>Operation</span></div><div class="metric-mini"><strong>${statusBadge(operation.status)}</strong><span>Queue status</span></div><div class="metric-mini"><strong>${fmtNumber(operation.attempt_count)} / ${fmtNumber(operation.max_attempts)}</strong><span>Attempts</span></div></div><div class="detail-grid"><div><span class="muted">Resource</span><strong>${esc(operation.resource_name)}</strong></div><div><span class="muted">Resource state</span><strong>${statusBadge(operation.resource_status)}</strong></div><div><span class="muted">Created</span><strong>${fmtDate(operation.created_at)}</strong></div><div><span class="muted">Last updated</span><strong>${fmtDate(operation.updated_at)}</strong></div></div>${operation.last_error ? `<div class="notice error"><strong>Latest failure</strong><div>${esc(operation.last_error)}</div></div>` : ''}<h3 class="panel-title" style="margin-top:20px">Attempt history</h3><div class="operation-timeline">${timeline || '<div class="inline-empty">No attempt events are available.</div>'}</div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Close</button>${operation.can_retry ? `<button type="button" class="btn btn-primary" data-action="retry-operation" data-id="${esc(operation.id)}">Retry cleanup</button>` : ''}</div>`);
   }
 
   async function pageTeam() {
@@ -431,11 +463,224 @@
     return `${pageHead('Audit history', 'Read-only, append-only history for IAM changes, invitations and resource lifecycle operations.', '<button class="btn btn-secondary" data-action="refresh">↻ Refresh</button>')}${panel('Filter events', filtersForm, 'Only users with audit.events.read can view this organization-wide history.')}${panel('Organization activity', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Action / source</th><th>Actor</th><th>Target</th><th>Details</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty-row">No audit events match these filters.</td></tr>'}</tbody></table></div>${page.next_page_token ? '<div class="form-actions"><button class="btn btn-secondary" data-action="audit-next" data-token="'+esc(page.next_page_token)+'">Load more</button></div>' : ''}`, `${state.auditEvents.length} events loaded`)}`;
   }
 
+  function accessReasonDescription(reason) {
+    const descriptions = {
+      explicit_policy_deny: 'A matching custom policy explicitly denies this action. An explicit Deny overrides every matching Allow.',
+      matched_role_permission: 'A built-in role assigned to this user grants the requested permission at this scope.',
+      matched_custom_policy: 'A custom IAM policy attached to this user or one of their roles grants the requested permission.',
+      no_matching_role_or_policy: 'No matching role permission or custom-policy Allow was found. MyCloud denies access by default.',
+    };
+    return descriptions[reason] || 'The authorization service returned this decision reason.';
+  }
+
+  function renderIAMComparison() {
+    const comparison = state.iamComparison;
+    if (!comparison?.subjects?.length || comparison.subjects.length !== 2) return '';
+    const subjectNames = new Map(state.members.map((member) => [member.user_id, member.display_name || member.email || member.user_id]));
+    const first = comparison.subjects[0];
+    const second = comparison.subjects[1];
+    const secondDecisions = new Map(second.decisions.map((entry) => [entry.action, entry.decision]));
+    const differences = first.decisions.filter((entry) => Boolean(entry.decision.allowed) !== Boolean(secondDecisions.get(entry.action)?.allowed));
+    const rows = first.decisions.map((entry) => {
+      const other = secondDecisions.get(entry.action) || { allowed: false, reason: 'no_matching_role_or_policy' };
+      const same = Boolean(entry.decision.allowed) === Boolean(other.allowed);
+      const cell = (decision) => `<span class="status ${decision.allowed ? 'status-active' : 'status-suspended'}">${decision.allowed ? 'Allowed' : 'Denied'}</span><div class="muted iam-reason" title="${esc(accessReasonDescription(decision.reason))}">${esc(human(decision.reason || 'unknown'))}</div>`;
+      return `<tr class="${same ? '' : 'iam-different-row'}"><td><span class="mono">${esc(entry.action)}</span></td><td>${cell(entry.decision)}</td><td>${cell(other)}</td><td>${same ? '<span class="muted">Same</span>' : '<span class="status status-pending">Different</span>'}</td></tr>`;
+    }).join('');
+    const scopeName = comparison.scope_type === 'project'
+      ? (state.projects.find((project) => project.id === comparison.project_id)?.name || comparison.project_id)
+      : state.organization.name;
+    return panel('Comparison results', `<div class="iam-comparison-summary"><div><strong>${esc(subjectNames.get(first.subject_user_id) || first.subject_user_id)}</strong><div class="muted">Compared with ${esc(subjectNames.get(second.subject_user_id) || second.subject_user_id)}</div></div><div><strong>${fmtNumber(differences.length)} differences</strong><div class="muted">${esc(scopeName)} · ${esc(comparison.scope_type)} scope</div></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Permission</th><th>${esc(subjectNames.get(first.subject_user_id) || 'User 1')}</th><th>${esc(subjectNames.get(second.subject_user_id) || 'User 2')}</th><th>Result</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty-row">No permission actions were compared.</td></tr>'}</tbody></table></div>`, `${first.decisions.length} permissions evaluated for each user`);
+  }
+
+  async function pageIAM() {
+    const [policyResult, memberResult, organizationCatalogResult, projectCatalogResult] = await Promise.all([
+      api(`${orgBase()}/iam/policies`).then((value) => ({ value })).catch((error) => ({ error })),
+      api(`${orgBase()}/members?page_size=100`).then((value) => ({ value })).catch((error) => ({ error })),
+      api(`${orgBase()}/iam/policies/catalog?scope_type=organization`).then((value) => ({ value })).catch((error) => ({ error })),
+      api(`${orgBase()}/iam/policies/catalog?scope_type=project`).then((value) => ({ value })).catch((error) => ({ error })),
+    ]);
+    if (policyResult.error) throw policyResult.error;
+    state.iamPolicies = policyResult.value.items || [];
+    state.members = memberResult.value?.items || [];
+    state.iamCatalog.organization = organizationCatalogResult.value || null;
+    state.iamCatalog.project = projectCatalogResult.value || null;
+    const self = state.members.find((member) => member.user_id === state.user?.id);
+    state.iamCanManage = Boolean(self?.is_root_user || self?.roles?.includes('owner') || self?.roles?.includes('admin'));
+    const projectNames = new Map(state.projects.map((project) => [project.id, project.name]));
+    const rows = state.iamPolicies.map((policy) => {
+      const scopeName = policy.scope_type === 'project'
+        ? (projectNames.get(policy.project_id) || policy.project_id)
+        : state.organization.name;
+      const actions = [...new Set((policy.document?.statements || []).flatMap((statement) => statement.actions || []))];
+      const controls = `<button class="btn btn-secondary btn-small" data-action="iam-policy-bindings" data-id="${esc(policy.id)}">Attachments</button> ${state.iamCanManage ? `<button class="btn btn-secondary btn-small" data-action="iam-policy-edit" data-id="${esc(policy.id)}">Edit</button><button class="btn btn-danger btn-small" data-action="iam-policy-delete" data-id="${esc(policy.id)}">Delete</button>` : ''}`;
+      return `<tr><td><span class="strong">${esc(policy.name)}</span><div class="muted">${esc(policy.description || 'No description')}</div></td><td>${statusBadge(policy.scope_type)}<div class="muted">${esc(scopeName)}</div></td><td>${fmtNumber((policy.document?.statements || []).length)} statements<div class="muted">${esc(actions.slice(0, 3).join(', '))}${actions.length > 3 ? ` and ${actions.length - 3} more` : ''}</div></td><td>Revision ${fmtNumber(policy.revision)}</td><td>${fmtDate(policy.updated_at)}</td><td>${controls}</td></tr>`;
+    }).join('');
+    const catalogCount = (state.iamCatalog.organization?.permissions || []).length + (state.iamCatalog.project?.permissions || []).length;
+    const actions = [
+      ...(state.iamCatalog.organization?.permissions || []).map((permission) => permission.permission_key),
+      ...(state.iamCatalog.project?.permissions || []).map((permission) => permission.permission_key),
+    ];
+    const membersAvailable = state.members.filter((member) => member.status === 'active');
+    const memberOptions = membersAvailable.map((member) => `<option value="${esc(member.user_id)}">${esc(member.display_name || member.email || member.user_id)}${member.is_root_user ? ' · Root user' : ''}</option>`).join('');
+    const secondMemberOptions = membersAvailable.map((member, index) => `<option value="${esc(member.user_id)}" ${index === 1 ? 'selected' : ''}>${esc(member.display_name || member.email || member.user_id)}${member.is_root_user ? ' · Root user' : ''}</option>`).join('');
+    const simulator = membersAvailable.length
+      ? `<form data-form="iam-evaluate" class="form-grid">
+          <label class="field"><span>IAM user</span><select name="subject_user_id" required>${memberOptions}</select></label>
+          <label class="field"><span>Permission action</span><input name="action" list="iam-permission-actions" required maxlength="128" placeholder="compute.instances.read"><datalist id="iam-permission-actions">${[...new Set(actions)].sort().map((action) => `<option value="${esc(action)}"></option>`).join('')}</datalist></label>
+          <label class="field"><span>Scope</span><select name="scope_type" id="iam-evaluate-scope"><option value="organization">Organization</option><option value="project" ${state.projects.length ? '' : 'disabled'}>Project</option></select></label>
+          <label class="field" id="iam-evaluate-project-field" hidden><span>Project</span><select name="project_id">${state.projects.map((project) => `<option value="${esc(project.id)}" ${project.id === state.project?.id ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Evaluate access</button></div>
+        </form>`
+      : '<div class="notice">The current identity cannot list organization users. Ask an organization administrator to grant member-read access before using the access preview.</div>';
+    const decision = state.iamEvaluation
+      ? `<div class="iam-decision ${state.iamEvaluation.decision?.allowed ? 'allowed' : 'denied'}"><div><strong>${state.iamEvaluation.decision?.allowed ? 'Access allowed' : 'Access denied'}</strong><div class="muted">${esc(state.iamEvaluation.action)} · ${esc(state.iamEvaluation.scope_type)} scope</div><p class="iam-explanation">${esc(accessReasonDescription(state.iamEvaluation.decision?.reason))}</p></div><span class="status ${state.iamEvaluation.decision?.allowed ? 'status-active' : 'status-suspended'}">${esc(human(state.iamEvaluation.decision?.reason || 'no matching permission'))}</span></div>`
+      : '';
+    const organizationActions = state.iamCatalog.organization?.permissions || [];
+    const comparison = membersAvailable.length >= 2
+      ? `${panel('Compare two users', `<form data-form="iam-compare" class="form-grid">
+          <label class="field"><span>First user</span><select name="first_user_id" required>${memberOptions}</select></label>
+          <label class="field"><span>Second user</span><select name="second_user_id" required>${secondMemberOptions}</select></label>
+          <label class="field"><span>Scope</span><select name="scope_type" id="iam-compare-scope"><option value="organization">Organization</option><option value="project" ${state.projects.length ? '' : 'disabled'}>Project</option></select></label>
+          <label class="field" id="iam-compare-project-field" hidden><span>Project</span><select name="project_id">${state.projects.map((project) => `<option value="${esc(project.id)}" ${project.id === state.project?.id ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label>
+          <label class="field full"><span>Permissions to compare</span><select id="iam-compare-actions" name="iam_actions" multiple size="8" required>${organizationActions.map((permission, index) => `<option value="${esc(permission.permission_key)}" ${index < 100 ? 'selected' : ''} title="${esc(permission.description)}">${esc(permission.permission_key)} — ${esc(permission.description)}</option>`).join('')}</select><span class="field-help" id="iam-compare-action-note">Select up to 100 exact permission actions. Hold Ctrl or Command to change the selection.</span></label>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Compare permissions</button></div>
+        </form>`, 'Compare the same permission set using the live authorization engine.')}${renderIAMComparison()}`
+      : '<div class="notice">At least two active organization users are required to compare effective access.</div>';
+    const catalogNote = catalogCount
+      ? `${catalogCount} exact permission actions are available from the server catalogue. Wildcard actions are not supported.`
+      : 'Permission catalogue is unavailable for the current identity.';
+    return `${pageHead('IAM policies', 'Create reusable access policies, attach them to users or roles, and inspect effective permissions.', state.iamCanManage ? '<button class="btn btn-primary" data-action="iam-policy-create">＋ Create policy</button>' : '')}
+      <div class="notice">Custom policies are evaluated by the API on every protected request. Explicit Deny overrides Allow, and no matching Allow means access is denied. IAM administration remains protected by built-in roles.</div>
+      ${panel('Custom policies', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Policy</th><th>Scope</th><th>Permissions</th><th>Revision</th><th>Updated</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty-row">No custom policies yet. Create a policy to grant narrowly scoped access.</td></tr>'}</tbody></table></div>`, `${state.iamPolicies.length} policies · ${state.iamCanManage ? 'You can manage policies and attachments.' : 'Read-only policy access.'}`)}
+      <div style="height:16px"></div>${panel('Effective access simulator', simulator, catalogNote)}${decision}
+      <div style="height:16px"></div>${comparison}`;
+  }
+  function policyDocumentTemplate(scopeType, projectID) {
+    const resource = scopeType === 'project'
+      ? `mycloud:organization:${state.organization.id}:project:${projectID}`
+      : `mycloud:organization:${state.organization.id}`;
+    const catalog = state.iamCatalog[scopeType]?.permissions || [];
+    const suggested = catalog.find((permission) => permission.permission_key.endsWith('.read'))?.permission_key || catalog[0]?.permission_key || 'projects.read';
+    return { version: '2026-12-07', statements: [{ sid: 'ReadAccess', effect: 'Allow', actions: [suggested], resources: [resource] }] };
+  }
+
+  function policyStatementRow(scopeType, projectID, statement = {}) {
+    const permissions = state.iamCatalog[scopeType]?.permissions || [];
+    const selectedActions = new Set(statement.actions || []);
+    const options = permissions.map((permission) => `<option value="${esc(permission.permission_key)}" title="${esc(permission.description)}" ${selectedActions.has(permission.permission_key) ? 'selected' : ''}>${esc(permission.permission_key)} — ${esc(permission.description)}</option>`).join('');
+    const defaultResource = policyDocumentTemplate(scopeType, projectID).statements[0].resources[0];
+    const resources = (statement.resources?.length ? statement.resources : [defaultResource]).join('\n');
+    return `<section class="iam-statement" data-policy-statement>
+      <div class="iam-statement-head"><strong>Policy statement</strong><button class="btn btn-danger btn-small" type="button" data-action="iam-statement-remove">Remove</button></div>
+      <div class="form-grid">
+        <label class="field"><span>Effect</span><select data-policy-effect><option value="Allow" ${statement.effect !== 'Deny' ? 'selected' : ''}>Allow</option><option value="Deny" ${statement.effect === 'Deny' ? 'selected' : ''}>Deny</option></select></label>
+        <label class="field"><span>Statement ID (optional)</span><input data-policy-sid maxlength="64" value="${esc(statement.sid || '')}" placeholder="ComputeReadOnly"></label>
+        <label class="field full"><span>Permission actions</span><select data-policy-actions multiple size="7" required>${options}</select><span class="field-help">Select one or more exact actions. Use Ctrl or Command to select multiple permissions.</span></label>
+        <label class="field full"><span>Resource identifiers</span><textarea data-policy-resources rows="2" spellcheck="false">${esc(resources)}</textarea><span class="field-help">Enter one resource identifier per line. Resources must remain inside the selected organization or project.</span></label>
+      </div>
+    </section>`;
+  }
+
+  function buildPolicyDocument(form) {
+    const statements = [...form.querySelectorAll('[data-policy-statement]')].map((row) => {
+      const sid = row.querySelector('[data-policy-sid]')?.value.trim() || '';
+      const actions = [...(row.querySelector('[data-policy-actions]')?.selectedOptions || [])].map((option) => option.value);
+      const resources = (row.querySelector('[data-policy-resources]')?.value || '').split(/\r?\n/).map((resource) => resource.trim()).filter(Boolean);
+      return { ...(sid ? { sid } : {}), effect: row.querySelector('[data-policy-effect]')?.value || 'Allow', actions, resources };
+    });
+    return { version: '2026-12-07', statements };
+  }
+
+  function syncPolicyDocumentPreview(form) {
+    const preview = form.elements.namedItem('document');
+    if (preview) preview.value = JSON.stringify(buildPolicyDocument(form), null, 2);
+  }
+
+  function openPolicyModal(policy = null) {
+    const editing = Boolean(policy);
+    const scopeType = policy?.scope_type || 'organization';
+    const projectID = policy?.project_id || state.project?.id || state.projects[0]?.id || '';
+    const policyDocument = policy?.document || policyDocumentTemplate(scopeType, projectID);
+    const projectOptions = state.projects.map((project) => `<option value="${esc(project.id)}" ${project.id === projectID ? 'selected' : ''}>${esc(project.name)}</option>`).join('');
+    const scopeFields = editing
+      ? `<input type="hidden" name="scope_type" value="${esc(scopeType)}"><input type="hidden" name="project_id" value="${esc(projectID)}"><label class="field"><span>Scope</span><input value="${esc(scopeType === 'project' ? `Project · ${state.projects.find((item) => item.id === projectID)?.name || projectID}` : 'Organization')}" disabled></label>`
+      : `<label class="field"><span>Scope</span><select name="scope_type" id="iam-policy-scope"><option value="organization" ${scopeType === 'organization' ? 'selected' : ''}>Organization</option><option value="project" ${scopeType === 'project' ? 'selected' : ''} ${state.projects.length ? '' : 'disabled'}>Project</option></select></label>`;
+    const projectField = editing
+      ? ''
+      : `<label class="field" id="iam-policy-project-field" ${scopeType === 'project' ? '' : 'hidden'}><span>Project</span><select name="project_id" id="iam-policy-project">${projectOptions || '<option value="">Create a project first</option>'}</select></label>`;
+    const statements = policyDocument.statements?.length ? policyDocument.statements : policyDocumentTemplate(scopeType, projectID).statements;
+    const statementRows = statements.map((statement) => policyStatementRow(scopeType, projectID, statement)).join('');
+    const existingJSON = JSON.stringify(policyDocument, null, 2);
+    showModal(editing ? 'Edit IAM policy' : 'Create IAM policy', `<form data-form="iam-policy-save" data-policy-scope="${esc(scopeType)}" data-policy-project="${esc(projectID)}"><input type="hidden" name="policy_id" value="${esc(policy?.id || '')}">
+      <div class="form-grid"><label class="field"><span>Policy name</span><input name="name" required maxlength="64" value="${esc(policy?.name || '')}" placeholder="Compute read access"></label><label class="field"><span>Description</span><input name="description" maxlength="512" value="${esc(policy?.description || '')}" placeholder="Read compute instances in this scope"></label>${scopeFields}${projectField}</div>
+      <div class="iam-builder-toolbar"><div><strong>Policy statements</strong><div class="field-help">Each statement grants or denies selected actions on the listed resources.</div></div><button class="btn btn-secondary btn-small" type="button" data-action="iam-statement-add">＋ Add statement</button></div>
+      <div id="iam-policy-statements">${statementRows}</div>
+      <label class="field iam-json-preview"><span>Generated policy document</span><textarea class="code-field" name="document" rows="9" spellcheck="false" readonly>${esc(existingJSON)}</textarea><span class="field-help">This JSON is generated from the statement builder and sent to the API. It cannot be edited directly here.</span></label>
+      <div class="notice warn">Explicit Deny overrides any Allow. Policies cannot grant IAM administration, membership management or other reserved control-plane actions. The server validates every action and resource before saving.</div>
+      <div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? 'Save policy' : 'Create policy'}</button></div></form>`);
+    const form = modalContent.querySelector('form[data-form="iam-policy-save"]');
+    if (form) syncPolicyDocumentPreview(form);
+  }
+  function renderPolicyPrincipalOptions(type, policy) {
+    const principalSelect = document.getElementById('iam-principal-id');
+    if (!principalSelect) return;
+    if (type === 'role') {
+      const roles = state.iamCatalog[policy.scope_type]?.roles || [];
+      principalSelect.innerHTML = roles.map((role) => `<option value="${esc(role.id)}">${esc(role.display_name)} (${esc(role.role_key)})</option>`).join('');
+    } else {
+      principalSelect.innerHTML = state.iamBindingMembers.map((member) => `<option value="${esc(member.user_id)}">${esc(member.display_name || member.email || member.user_id)}${member.is_root_user ? ' · Root user' : ''}</option>`).join('');
+    }
+  }
+
+  async function openPolicyBindings(policyID) {
+    const policy = state.iamPolicies.find((item) => item.id === policyID);
+    if (!policy) throw new Error('The selected IAM policy is no longer available. Refresh the page.');
+    state.iamSelectedPolicy = policy;
+    const memberPath = policy.scope_type === 'project'
+      ? `${orgBase()}/projects/${encodeURIComponent(policy.project_id)}/members?page_size=100`
+      : `${orgBase()}/members?page_size=100`;
+    const [bindingResult, memberResult] = await Promise.all([
+      api(`${orgBase()}/iam/policies/${encodeURIComponent(policy.id)}/bindings`),
+      api(memberPath).catch(() => ({ items: [] })),
+    ]);
+    state.iamBindingMembers = (memberResult.items || []).filter((member) => member.status === 'active');
+    const roles = state.iamCatalog[policy.scope_type]?.roles || [];
+    const roleNames = new Map(roles.map((role) => [role.id, `${role.display_name} (${role.role_key})`]));
+    const memberNames = new Map(state.iamBindingMembers.map((member) => [member.user_id, member.display_name || member.email || member.user_id]));
+    const bindings = bindingResult.items || [];
+    const rows = bindings.map((binding) => {
+      const name = binding.principal_type === 'role' ? roleNames.get(binding.principal_id) : memberNames.get(binding.principal_id);
+      return `<tr><td>${statusBadge(binding.principal_type)}</td><td><span class="strong">${esc(name || binding.principal_id)}</span><div class="muted mono">${esc(binding.principal_id)}</div></td><td>${fmtDate(binding.created_at)}</td><td>${state.iamCanManage ? `<button class="btn btn-danger btn-small" data-action="iam-binding-detach" data-id="${esc(binding.id)}" data-policy="${esc(policy.id)}">Detach</button>` : ''}</td></tr>`;
+    }).join('');
+    const canAttachUser = state.iamBindingMembers.length > 0;
+    const canAttachRole = roles.length > 0;
+    const attachForm = state.iamCanManage && (canAttachUser || canAttachRole)
+      ? `<form data-form="iam-policy-attach" class="form-grid"><input type="hidden" name="policy_id" value="${esc(policy.id)}"><label class="field"><span>Principal type</span><select id="iam-principal-type" name="principal_type">${canAttachUser ? '<option value="user">User</option>' : ''}${canAttachRole ? '<option value="role">Role</option>' : ''}</select></label><label class="field"><span>Principal</span><select id="iam-principal-id" name="principal_id" required>${canAttachUser ? state.iamBindingMembers.map((member) => `<option value="${esc(member.user_id)}">${esc(member.display_name || member.email || member.user_id)}</option>`).join('') : roles.map((role) => `<option value="${esc(role.id)}">${esc(role.display_name)} (${esc(role.role_key)})</option>`).join('')}</select></label><div class="form-actions"><button class="btn btn-primary" type="submit">Attach policy</button></div></form>`
+      : state.iamCanManage ? '<div class="notice">There are no active users or compatible roles available to attach at this scope.</div>' : '';
+    showModal(`Policy attachments · ${policy.name}`, `<div class="muted" style="margin-bottom:12px">${esc(policy.scope_type)} scope · revision ${fmtNumber(policy.revision)}</div>${panel('Current attachments', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Type</th><th>Principal</th><th>Attached</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty-row">This policy is not attached to any user or role.</td></tr>'}</tbody></table></div>`, `${bindings.length} attachments`)}${attachForm}`);
+  }
+
   async function pageCompute() {
     const result = await api(`${orgBase()}/compute/hosts`);
     state.hosts = result.items || [];
     const rows = state.hosts.map((host) => `<tr><td><span class="strong">${esc(host.name)}</span><div class="muted mono">${esc(host.server_name)}</div></td><td>${esc(host.region)}</td><td>${statusBadge(host.status)}</td><td>${fmtNumber(host.capacity?.available_vcpus)} / ${fmtNumber(host.capacity?.total_vcpus)} vCPU</td><td>${fmtNumber(host.capacity?.available_memory_mib)} / ${fmtNumber(host.capacity?.total_memory_mib)} MiB</td><td>${fmtDate(host.last_heartbeat_at)}</td><td><button class="btn btn-secondary btn-small" data-action="host-status" data-id="${esc(host.id)}" data-status="${esc(host.status)}">Status</button></td></tr>`).join('');
     return `${pageHead('Compute hosts', 'Register hypervisor hosts and inspect their reported capacity.', `<button class="btn btn-primary" data-action="register-host">＋ Register host</button>`)}<div class="notice warn">A host must run the host-agent binary with a valid TLS certificate and enrollment token. Registering a host here does not install or start the agent.</div>${panel('Compute fleet', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Host</th><th>Region</th><th>Status</th><th>Available / total CPU</th><th>Available / total memory</th><th>Last heartbeat</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty-row">No compute hosts registered for this organization.</td></tr>`}</tbody></table></div>`, `${state.hosts.filter((h) => h.status === 'online').length} online · ${state.hosts.length} total`)}`;
+  }
+
+  async function pageImages() {
+    const result = await api(`${orgBase()}/images`);
+    state.images = result.items || [];
+    const rows = state.images.map((img) => {
+      const versions = (img.versions || []).map((v) => {
+        const actions = [];
+        if (v.status === 'draft') actions.push(`<button class="btn btn-primary btn-small" data-action="publish-image-version" data-image-id="${esc(img.id)}" data-version-id="${esc(v.id)}">Publish</button>`);
+        if (v.status === 'published') actions.push(`<button class="btn btn-secondary btn-small" data-action="deprecate-image-version" data-image-id="${esc(img.id)}" data-version-id="${esc(v.id)}">Deprecate</button>`);
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--border-subtle, #e5e7eb)"><span><span class="strong mono">${esc(v.version)}</span> · ${esc(v.architecture)} · ${fmtNumber(v.minimum_disk_gib)} GiB · ${statusBadge(v.status)} <span class="muted mono">${esc((v.sha256_digest || '').slice(0, 12))}…</span></span><span>${actions.join(' ')}</span></div>`;
+      }).join('') || '<span class="muted">No versions registered yet.</span>';
+      return `<tr><td><span class="strong">${esc(img.name)}</span><div class="muted mono">${esc(img.slug)}</div>${img.description ? `<div class="muted">${esc(img.description)}</div>` : ''}</td><td>${versions}</td><td><button class="btn btn-secondary btn-small" data-action="register-image-version" data-id="${esc(img.id)}" data-name="${esc(img.name)}">＋ Register version</button></td></tr>`;
+    }).join('');
+    return `${pageHead('Machine images', 'Manage organization QCOW2 image entries and immutable versions.', `<button class="btn btn-primary" data-action="create-image">＋ Create image</button>`)}<div class="notice">Import QCOW2 blobs with <span class="mono">mycloud-image-import</span> first, then register the returned SHA-256 digest and byte size as a draft version.</div>${panel('Image catalogue', `<div class="table-wrap"><table class="data-table"><thead><tr><th>Image</th><th>Versions</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="empty-row">No machine images created for this organization.</td></tr>`}</tbody></table></div>`, `${state.images.length} images`)}`;
   }
 
   async function pageQuotas() {
@@ -497,6 +742,14 @@
     showModal('Register compute host', `<form data-form="register-host"><div class="form-grid"><label class="field"><span>Host name</span><input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" placeholder="compute-01"></label><label class="field"><span>Region</span><input name="region" required value="local-1" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}"></label><label class="field full"><span>Agent HTTPS URL</span><input type="url" name="agent_url" required placeholder="https://compute-01.internal:9443"></label><label class="field full"><span>TLS server name (DNS SAN)</span><input name="server_name" required placeholder="compute-01.internal"></label></div><div class="notice warn">The endpoint must use HTTPS. The returned enrollment token is displayed once; copy it to the host agent's protected environment file.</div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Register host</button></div></form>`);
   }
 
+  function openImageModal() {
+    showModal('Create machine image', `<form data-form="create-image"><div class="form-grid"><label class="field"><span>Image name</span><input name="name" required maxlength="128" placeholder="Ubuntu 24.04 LTS"></label><label class="field"><span>Slug</span><input name="slug" required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="ubuntu-24-04"></label><label class="field full"><span>Description</span><input name="description" maxlength="1024" placeholder="Base Ubuntu Server QCOW2 image"></label></div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create image</button></div></form>`);
+  }
+
+  function openImageVersionModal(button) {
+    showModal(`Register version · ${button.dataset.name || 'Image'}`, `<form data-form="register-image-version"><input type="hidden" name="image_id" value="${esc(button.dataset.id)}"><div class="form-grid"><label class="field"><span>Version tag</span><input name="version" required placeholder="1.0.0"></label><label class="field"><span>Architecture</span><select name="architecture"><option value="x86_64">x86_64</option><option value="aarch64">aarch64</option></select></label><label class="field"><span>Minimum disk (GiB)</span><input type="number" name="minimum_disk_gib" required min="1" max="10000" value="10"></label><label class="field"><span>Byte size</span><input type="number" name="size_bytes" required min="4" placeholder="123456789"></label><label class="field full"><span>SHA-256 digest</span><input name="sha256_digest" required pattern="[a-f0-9]{64}" placeholder="64-character lowercase hex digest"></label></div><div class="form-actions"><button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Register draft</button></div></form>`);
+  }
+
   function openResourceModal() {
     if (!state.project) { toast('Create a project before launching a resource.', 'error'); state.page = 'projects'; renderPage(); return; }
     const mode = state.config.provisioning_mode || 'unconfigured';
@@ -531,7 +784,9 @@
   }
 
   async function handleForm(form) {
-    const values = Object.fromEntries(new FormData(form).entries());
+    if (form.dataset.form === 'iam-policy-save') syncPolicyDocumentPreview(form);
+    const formData = new FormData(form);
+    const values = Object.fromEntries(formData.entries());
     const submit = form.querySelector('[type="submit"]');
     if (submit) { submit.disabled = true; submit.textContent = 'Working…'; }
     try {
@@ -571,6 +826,14 @@
           showModal('Host registered — save this token', `<div class="notice warn">This enrollment token is shown only once. Copy it now and store it in the root-owned host-agent environment file. Do not commit it or paste it into logs.</div><div class="token-box" id="enrollment-token">${esc(registration.enrollment_token || '')}</div><div class="form-actions"><button class="btn btn-secondary" data-action="copy-token">Copy token</button><button class="btn btn-primary" data-action="close-modal">Done</button></div><p class="field-help">Host ID: <span class="mono">${esc(host.id || '')}</span></p>`);
           state.page = 'compute'; toast('Compute host registered.'); return;
         }
+        case 'create-image': {
+          await api(`${orgBase()}/images`, { method: 'POST', body: JSON.stringify({ name: values.name.trim(), slug: values.slug.trim(), description: String(values.description || '').trim() }) });
+          toast('Machine image created.'); state.page = 'images'; break;
+        }
+        case 'register-image-version': {
+          await api(`${orgBase()}/images/${encodeURIComponent(values.image_id)}/versions`, { method: 'POST', body: JSON.stringify({ version: values.version.trim(), format: 'qcow2', architecture: values.architecture, minimum_disk_gib: Number(values.minimum_disk_gib), size_bytes: Number(values.size_bytes), sha256_digest: values.sha256_digest.trim() }) });
+          toast('Draft image version registered.'); state.page = 'images'; break;
+        }
         case 'set-quota': {
           const hardLimit = Number(values.hard_limit);
           if (!Number.isSafeInteger(hardLimit) || hardLimit < 0) throw new Error('Quota limit must be a non-negative safe integer.');
@@ -590,6 +853,54 @@
         case 'change-role': {
           await api(`${orgBase()}/members/${encodeURIComponent(values.user_id)}/role`, { method: 'PATCH', body: JSON.stringify({ role_key: values.role_key }) });
           toast('Member role updated.'); state.page = 'team'; break;
+        }
+        case 'iam-policy-save': {
+          let document;
+          try { document = JSON.parse(values.document); } catch { throw new Error('Policy document must be valid JSON.'); }
+          if (!Array.isArray(document.statements) || document.statements.length === 0 || document.statements.length > 50) {
+            throw new Error('A policy must contain between 1 and 50 statements.');
+          }
+          for (const [index, statement] of document.statements.entries()) {
+            if (!statement.actions?.length || statement.actions.length > 25) throw new Error(`Statement ${index + 1} must have between 1 and 25 actions.`);
+            if (!statement.resources?.length || statement.resources.length > 25) throw new Error(`Statement ${index + 1} must have between 1 and 25 resources.`);
+          }
+          const policyID = values.policy_id.trim();
+          const payload = { name: values.name.trim(), description: values.description.trim(), document };
+          if (policyID) {
+            await api(`${orgBase()}/iam/policies/${encodeURIComponent(policyID)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+            toast('IAM policy updated.');
+          } else {
+            payload.scope_type = values.scope_type;
+            if (values.scope_type === 'project') payload.project_id = values.project_id;
+            await api(`${orgBase()}/iam/policies`, { method: 'POST', body: JSON.stringify(payload) });
+            toast('IAM policy created.');
+          }
+          state.iamEvaluation = null; state.page = 'iam'; break;
+        }
+        case 'iam-policy-attach': {
+          await api(`${orgBase()}/iam/policies/${encodeURIComponent(values.policy_id)}/bindings`, { method: 'POST', body: JSON.stringify({ principal_type: values.principal_type, principal_id: values.principal_id }) });
+          toast('Policy attached.'); state.page = 'iam'; break;
+        }
+        case 'iam-evaluate': {
+          const payload = { subject_user_id: values.subject_user_id, action: values.action.trim(), scope_type: values.scope_type };
+          if (values.scope_type === 'project') payload.project_id = values.project_id;
+          state.iamEvaluation = await api(`${orgBase()}/iam/evaluate`, { method: 'POST', body: JSON.stringify(payload) });
+          toast('Effective access evaluated.'); state.page = 'iam'; break;
+        }
+        case 'iam-compare': {
+          const actions = formData.getAll('iam_actions').map((action) => String(action).trim()).filter(Boolean);
+          if (!values.first_user_id || !values.second_user_id || values.first_user_id === values.second_user_id) {
+            throw new Error('Choose two different organization users.');
+          }
+          if (actions.length === 0 || actions.length > 100) throw new Error('Select between 1 and 100 permission actions.');
+          const payload = {
+            subject_user_ids: [values.first_user_id, values.second_user_id],
+            actions,
+            scope_type: values.scope_type,
+          };
+          if (values.scope_type === 'project') payload.project_id = values.project_id;
+          state.iamComparison = await api(`${orgBase()}/iam/compare`, { method: 'POST', body: JSON.stringify(payload) });
+          toast('User permissions compared.'); state.page = 'iam'; break;
         }
         case 'host-status': {
           await api(`${orgBase()}/compute/hosts/${encodeURIComponent(values.host_id)}/status`, { method: 'PATCH', body: JSON.stringify({ status: values.status }) });
@@ -628,10 +939,69 @@
       case 'audit-clear': state.auditFilters = {}; state.auditEvents = []; return renderPage();
       case 'audit-next': state.auditFilters = { ...(state.auditFilters || {}), page_token: button.dataset.token }; return renderPage();
       case 'register-host': return openHostModal();
+      case 'create-image': return openImageModal();
+      case 'register-image-version': return openImageVersionModal(button);
+      case 'publish-image-version': {
+        await api(`${orgBase()}/images/${encodeURIComponent(button.dataset.imageId)}/versions/${encodeURIComponent(button.dataset.versionId)}/publish`, { method: 'POST' });
+        toast('Image version published.'); return renderPage();
+      }
+      case 'deprecate-image-version': {
+        if (!window.confirm('Deprecate this image version? Deprecated versions cannot be republished.')) return;
+        await api(`${orgBase()}/images/${encodeURIComponent(button.dataset.imageId)}/versions/${encodeURIComponent(button.dataset.versionId)}/deprecate`, { method: 'POST' });
+        toast('Image version deprecated.'); return renderPage();
+      }
       case 'create-resource': return openResourceModal();
+      case 'operation-details': return openOperationDetails(button.dataset.id);
+      case 'retry-operation': {
+        if (!window.confirm('Retry the failed cleanup operation? The resource will return to deleting and the cleanup job will be queued.')) return;
+        await api(`${projectBase()}/operations/${encodeURIComponent(button.dataset.id)}/retry`, { method: 'POST' });
+        toast('Cleanup operation queued again.');
+        if (state.page === 'operations') { closeModal(); return renderPage(); }
+        return openOperationDetails(button.dataset.id);
+      }
       case 'set-quota': return openQuotaModal(button);
       case 'change-role': return openRoleModal(button);
       case 'host-status': return openHostStatusModal(button);
+      case 'iam-policy-create': return openPolicyModal();
+      case 'iam-policy-edit': {
+        const policy = state.iamPolicies.find((item) => item.id === button.dataset.id);
+        return openPolicyModal(policy);
+      }
+      case 'iam-policy-bindings': return openPolicyBindings(button.dataset.id);
+      case 'iam-statement-add': {
+        const form = modalContent.querySelector('form[data-form="iam-policy-save"]');
+        const container = document.getElementById('iam-policy-statements');
+        if (!form || !container) return;
+        const scopeType = form.dataset.policyScope || 'organization';
+        const projectID = form.elements.namedItem('project_id')?.value || form.dataset.policyProject || '';
+        const resource = policyDocumentTemplate(scopeType, projectID).statements[0].resources[0];
+        container.insertAdjacentHTML('beforeend', policyStatementRow(scopeType, projectID, { effect: 'Allow', actions: [], resources: [resource] }));
+        syncPolicyDocumentPreview(form);
+        return;
+      }
+      case 'iam-statement-remove': {
+        const form = button.closest('form[data-form="iam-policy-save"]');
+        const row = button.closest('[data-policy-statement]');
+        if (!form || !row) return;
+        if (form.querySelectorAll('[data-policy-statement]').length <= 1) {
+          toast('A policy must contain at least one statement.', 'error');
+          return;
+        }
+        row.remove();
+        syncPolicyDocumentPreview(form);
+        return;
+      }
+      case 'iam-policy-delete': {
+        const policy = state.iamPolicies.find((item) => item.id === button.dataset.id);
+        if (!policy || !window.confirm(`Delete policy "${policy.name}" and all its attachments?`)) return;
+        await api(`${orgBase()}/iam/policies/${encodeURIComponent(policy.id)}`, { method: 'DELETE' });
+        state.iamEvaluation = null; toast('IAM policy deleted.'); return renderPage();
+      }
+      case 'iam-binding-detach': {
+        if (!window.confirm('Detach this policy from the selected principal?')) return;
+        await api(`${orgBase()}/iam/policies/bindings/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' });
+        toast('Policy detached.'); return openPolicyBindings(button.dataset.policy);
+      }
       case 'member-remove': {
         if (!window.confirm('Remove this user from the organization? This also removes their project access and role bindings.')) return;
         try { await api(`${orgBase()}/members/${encodeURIComponent(button.dataset.user)}`, { method: 'DELETE' }); toast('Organization member removed.'); await renderPage(); }
@@ -698,11 +1068,61 @@
     if (!form) return;
     event.preventDefault(); handleForm(form);
   });
+  document.addEventListener('input', (event) => {
+    const policyForm = event.target.closest('form[data-form="iam-policy-save"]');
+    if (policyForm && (event.target.matches('[data-policy-sid], [data-policy-resources]'))) {
+      syncPolicyDocumentPreview(policyForm);
+    }
+  });
+
   document.addEventListener('change', (event) => {
     if (event.target.id === 'org-select') {
       state.organization = state.organizations.find((org) => org.id === event.target.value) || null;
       if (state.organization) sessionStorage.setItem('mycloud.console.organization_id', state.organization.id);
+      state.iamComparison = null;
       state.page = 'overview'; renderPage().catch((error) => toast(errorMessage(error), 'error'));
+      return;
+    }
+    const policyForm = event.target.closest('form[data-form="iam-policy-save"]');
+    if (policyForm && (event.target.id === 'iam-policy-scope' || event.target.id === 'iam-policy-project')) {
+      const scopeType = policyForm.elements.namedItem('scope_type')?.value || 'organization';
+      const projectID = scopeType === 'project' ? (policyForm.elements.namedItem('project_id')?.value || '') : '';
+      const projectField = document.getElementById('iam-policy-project-field');
+      if (projectField) projectField.hidden = scopeType !== 'project';
+      policyForm.dataset.policyScope = scopeType;
+      policyForm.dataset.policyProject = projectID;
+      if (!policyForm.elements.namedItem('policy_id')?.value) {
+        const statements = document.getElementById('iam-policy-statements');
+        if (statements) statements.innerHTML = policyStatementRow(scopeType, projectID, policyDocumentTemplate(scopeType, projectID).statements[0]);
+      }
+      syncPolicyDocumentPreview(policyForm);
+      return;
+    }
+    if (policyForm && event.target.closest('[data-policy-statement]')) {
+      syncPolicyDocumentPreview(policyForm);
+      return;
+    }
+    if (event.target.id === 'iam-evaluate-scope') {
+      const projectField = document.getElementById('iam-evaluate-project-field');
+      if (projectField) projectField.hidden = event.target.value !== 'project';
+      return;
+    }
+    if (event.target.id === 'iam-compare-scope') {
+      const projectField = document.getElementById('iam-compare-project-field');
+      if (projectField) projectField.hidden = event.target.value !== 'project';
+      const permissions = state.iamCatalog[event.target.value]?.permissions || [];
+      const select = document.getElementById('iam-compare-actions');
+      if (select) {
+        select.innerHTML = permissions.map((permission, index) => `<option value="${esc(permission.permission_key)}" ${index < 100 ? 'selected' : ''} title="${esc(permission.description)}">${esc(permission.permission_key)} — ${esc(permission.description)}</option>`).join('');
+      }
+      const note = document.getElementById('iam-compare-action-note');
+      if (note) note.textContent = permissions.length > 100
+        ? `The catalogue contains ${permissions.length} actions. Select up to 100 actions to compare.`
+        : `${permissions.length} exact actions are available. Adjust the selection to focus the comparison.`;
+      return;
+    }
+    if (event.target.id === 'iam-principal-type' && state.iamSelectedPolicy) {
+      renderPolicyPrincipalOptions(event.target.value, state.iamSelectedPolicy);
     }
   });
 

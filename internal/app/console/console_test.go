@@ -46,7 +46,12 @@ func TestIndexAndAssetsAreEmbedded(t *testing.T) {
 
 	assets := httptest.NewRecorder()
 	AssetsHandler().ServeHTTP(assets, httptest.NewRequest("GET", "/assets/console.js", nil))
-	if assets.Code != 200 || !strings.Contains(assets.Body.String(), "Authorization Code") && !strings.Contains(assets.Body.String(), "authorization_endpoint") {
+	if assets.Code != 200 || !strings.Contains(assets.Body.String(), "authorization_endpoint") {
 		t.Fatalf("console JavaScript asset not served: status=%d", assets.Code)
+	}
+	for _, expected := range []string{"IAM policies", "Effective access simulator", "/iam/evaluate", "/iam/policies/catalog", "iam-policy-attach", "iam-policy-project", "Operations", "/operations", "Retry cleanup", "Attempt history"} {
+		if !strings.Contains(assets.Body.String(), expected) {
+			t.Errorf("console JavaScript does not contain %q", expected)
+		}
 	}
 }

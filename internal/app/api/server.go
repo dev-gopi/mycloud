@@ -11,6 +11,7 @@ import (
 	"github.com/dev-gopi/mycloud/internal/modules/compute"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/images"
 	"github.com/dev-gopi/mycloud/internal/modules/inventory"
 	"github.com/dev-gopi/mycloud/internal/modules/metering"
 	"github.com/dev-gopi/mycloud/internal/modules/quotas"
@@ -65,6 +66,12 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 	computeRepository := compute.NewRepository(pool)
 	computeService := compute.NewService(computeRepository)
 	auditRepository := audit.NewRepository(pool)
+	imageStore, err := images.NewFileStore(cfg.ImageStoreDir)
+	if err != nil {
+		return fmt.Errorf("initialize image store: %w", err)
+	}
+	imageRepository := images.NewRepository(pool)
+	imageService := images.NewService(imageRepository, imageStore)
 	server := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: NewRouter(RouterDeps{
@@ -83,6 +90,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, version st
 			ComputeService:           computeService,
 			ProjectMembershipService: projectMembershipService,
 			AuditService:             auditRepository,
+			ImageService:             imageService,
 		}),
 		ReadHeaderTimeout: cfg.HTTPReadTimeout,
 		ReadTimeout:       cfg.HTTPReadTimeout,

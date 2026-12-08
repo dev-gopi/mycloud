@@ -17,6 +17,7 @@ import (
 	"github.com/dev-gopi/mycloud/internal/modules/compute"
 	"github.com/dev-gopi/mycloud/internal/modules/iam"
 	"github.com/dev-gopi/mycloud/internal/modules/identity"
+	"github.com/dev-gopi/mycloud/internal/modules/images"
 	"github.com/dev-gopi/mycloud/internal/modules/inventory"
 	"github.com/dev-gopi/mycloud/internal/modules/metering"
 	"github.com/dev-gopi/mycloud/internal/modules/quotas"
@@ -52,6 +53,7 @@ type RouterDeps struct {
 	ComputeService           compute.Application
 	ProjectMembershipService tenancy.ProjectMembershipApplication
 	AuditService             audit.Application
+	ImageService             images.Application
 }
 
 // NewRouter constructs the HTTP handler for the control-plane API and embedded console.
@@ -74,6 +76,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	computeService := deps.ComputeService
 	projectMembershipService := deps.ProjectMembershipService
 	auditService := deps.AuditService
+	imageService := deps.ImageService
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
@@ -183,14 +186,21 @@ func NewRouter(deps RouterDeps) http.Handler {
 			}
 			if policyService, ok := authorizer.(iam.PolicyApplication); ok && policyService != nil {
 				handlers := policyHandlers{service: policyService}
+				handlers.authorizer = authorizer
 				base := "/organizations/{organizationID}/iam/policies"
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Get(base, handlers.list)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Get(base+"/catalog", handlers.catalog)
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Post(base, handlers.create)
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Patch(base+"/{policyID}", handlers.update)
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Delete(base+"/{policyID}", handlers.delete)
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Get(base+"/{policyID}/bindings", handlers.listBindings)
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Post(base+"/{policyID}/bindings", handlers.attach)
 				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.manage")).Delete(base+"/bindings/{bindingID}", handlers.detach)
+			}
+			if authorizer != nil {
+				evaluator := policyHandlers{authorizer: authorizer}
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Post("/organizations/{organizationID}/iam/evaluate", evaluator.evaluate)
+				api.With(requireOrganizationPermission(logger, authorizer, "iam.policies.read")).Post("/organizations/{organizationID}/iam/compare", evaluator.compare)
 			}
 			if quotaService != nil {
 				handlers := quotaHandlers{service: quotaService}
@@ -215,6 +225,15 @@ func NewRouter(deps RouterDeps) http.Handler {
 				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base+"/{resourceID}", handlers.get)
 				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.manage")).Post(base+"/{resourceID}/transitions", handlers.transition)
 				api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(base+"/{resourceID}/events", handlers.events)
+
+				if operationService, ok := inventoryService.(inventory.OperationApplication); ok {
+					operationHandlers := operationHandlers{service: operationService}
+					operationsBase := "/organizations/{organizationID}/projects/{projectID}/operations"
+					api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(operationsBase, operationHandlers.list)
+					api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(operationsBase+"/{operationID}", operationHandlers.get)
+					api.With(requireProjectPermission(logger, authorizer, "inventory.resources.read")).Get(operationsBase+"/{operationID}/attempts", operationHandlers.attempts)
+					api.With(requireProjectPermission(logger, authorizer, "inventory.resources.manage")).Post(operationsBase+"/{operationID}/retry", operationHandlers.retry)
+				}
 			}
 			if computeService != nil {
 				handlers := computeHandlers{service: computeService}
@@ -223,6 +242,16 @@ func NewRouter(deps RouterDeps) http.Handler {
 				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.read")).Get(base, handlers.list)
 				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.read")).Get(base+"/{hostID}", handlers.get)
 				api.With(requireOrganizationPermission(logger, authorizer, "compute.hosts.manage")).Patch(base+"/{hostID}/status", handlers.setStatus)
+			}
+			if imageService != nil {
+				handlers := imageHandlers{service: imageService}
+				base := "/organizations/{organizationID}/images"
+				api.With(requireOrganizationPermission(logger, authorizer, "images.manage")).Post(base, handlers.create)
+				api.With(requireOrganizationPermission(logger, authorizer, "images.read")).Get(base, handlers.list)
+				api.With(requireOrganizationPermission(logger, authorizer, "images.read")).Get(base+"/{imageID}", handlers.get)
+				api.With(requireOrganizationPermission(logger, authorizer, "images.manage")).Post(base+"/{imageID}/versions", handlers.registerVersion)
+				api.With(requireOrganizationPermission(logger, authorizer, "images.manage")).Post(base+"/{imageID}/versions/{versionID}/publish", handlers.publishVersion)
+				api.With(requireOrganizationPermission(logger, authorizer, "images.manage")).Post(base+"/{imageID}/versions/{versionID}/deprecate", handlers.deprecateVersion)
 			}
 		})
 	}

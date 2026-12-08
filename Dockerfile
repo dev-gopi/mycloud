@@ -15,7 +15,7 @@ COPY api/openapi/ ./api/openapi/
 ARG VERSION=dev
 
 FROM go-base AS api-builder
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+RUN mkdir -p /out/image-store && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
     -o /out/mycloud-api ./cmd/api
 
@@ -57,6 +57,7 @@ ENTRYPOINT ["/mycloud-quota-expiry-worker"]
 # Keep API runtime last so `docker build .` remains backward-compatible.
 FROM gcr.io/distroless/static-debian13:nonroot AS api-runtime
 COPY --from=api-builder /out/mycloud-api /mycloud-api
+COPY --chown=nonroot:nonroot --from=api-builder /out/image-store /var/lib/mycloud/image-store
 USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/mycloud-api"]

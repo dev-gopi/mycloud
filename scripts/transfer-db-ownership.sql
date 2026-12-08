@@ -91,6 +91,17 @@ ALTER FUNCTION app_private.guard_invitation_recipient_update()
 
 DO $$
 BEGIN
+    IF to_regclass('inventory.provisioning_job_events') IS NOT NULL THEN
+        EXECUTE 'ALTER TABLE inventory.provisioning_job_events OWNER TO mycloud_owner';
+    END IF;
+    IF to_regprocedure('inventory.capture_provisioning_job_event()') IS NOT NULL THEN
+        EXECUTE 'ALTER FUNCTION inventory.capture_provisioning_job_event() OWNER TO mycloud_owner';
+    END IF;
+END
+$$;
+
+DO $$
+BEGIN
     IF to_regprocedure('app_private.evaluate_iam_policies(uuid,uuid,uuid,text,text)') IS NOT NULL THEN
         EXECUTE 'ALTER FUNCTION app_private.evaluate_iam_policies(uuid, uuid, uuid, text, text) OWNER TO mycloud_rls';
     END IF;
@@ -151,9 +162,10 @@ BEGIN
 END
 $$;
 
--- The project policy functions execute as mycloud_owner.
--- They need permission to invoke the two helper functions.
+-- The project and image policy functions execute as mycloud_owner.
+-- They need permission to invoke the helper functions and read current_organization_id.
 GRANT EXECUTE ON FUNCTION
+    app_private.current_organization_id(),
     app_private.has_organization_permission(uuid, text),
     app_private.has_project_permission(uuid, uuid, text)
 TO mycloud_owner;
@@ -554,6 +566,27 @@ BEGIN
        ) THEN
         RAISE EXCEPTION 'quota provisioning release helper must be fixed-path SECURITY DEFINER owned by mycloud_owner';
     END IF;
+
+    IF to_regclass('inventory.provisioning_job_events') IS NOT NULL THEN
+        IF (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid='inventory.provisioning_job_events'::regclass) <> 'mycloud_owner' THEN
+            RAISE EXCEPTION 'inventory.provisioning_job_events must be owned by mycloud_owner';
+        END IF;
+        IF NOT has_table_privilege('mycloud_app','inventory.provisioning_job_events','SELECT')
+           OR has_table_privilege('mycloud_app','inventory.provisioning_job_events','INSERT')
+           OR has_table_privilege('mycloud_app','inventory.provisioning_job_events','UPDATE')
+           OR has_table_privilege('mycloud_app','inventory.provisioning_job_events','DELETE')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_job_events','SELECT')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_job_events','INSERT')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_job_events','UPDATE')
+           OR has_table_privilege('mycloud_worker','inventory.provisioning_job_events','DELETE') THEN
+            RAISE EXCEPTION 'operation event history must be read-only for the API and inaccessible to workers';
+        END IF;
+        IF (SELECT pg_get_userbyid(p.proowner) FROM pg_proc p WHERE p.oid='inventory.capture_provisioning_job_event()'::regprocedure) <> 'mycloud_owner'
+           OR NOT (SELECT p.prosecdef AND p.proconfig @> ARRAY['search_path=pg_catalog'] FROM pg_proc p WHERE p.oid='inventory.capture_provisioning_job_event()'::regprocedure) THEN
+            RAISE EXCEPTION 'inventory.capture_provisioning_job_event must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+        END IF;
+    END IF;
+
     IF to_regclass('inventory.provisioning_jobs') IS NOT NULL THEN
         IF has_schema_privilege('mycloud_worker','inventory','USAGE')
            OR has_table_privilege('mycloud_worker','inventory.provisioning_jobs','SELECT')
@@ -795,6 +828,39 @@ BEGIN
        OR has_table_privilege('mycloud_worker', 'quotas.reservation_groups', 'UPDATE') THEN
         RAISE EXCEPTION 'Quota and outbox worker roles must not directly access quota tables';
     END IF;
+    IF to_regclass('images.catalog') IS NOT NULL THEN
+        IF NOT has_function_privilege('mycloud_owner', 'app_private.current_organization_id()', 'EXECUTE') THEN
+            RAISE EXCEPTION 'mycloud_owner is missing EXECUTE on app_private.current_organization_id()';
+        END IF;
+        IF NOT has_schema_privilege('mycloud_app', 'images', 'USAGE') THEN
+            RAISE EXCEPTION 'mycloud_app is missing USAGE on images schema';
+        END IF;
+        IF has_schema_privilege('mycloud_worker', 'images', 'USAGE')
+           OR has_schema_privilege('mycloud_quota_worker', 'images', 'USAGE') THEN
+            RAISE EXCEPTION 'background workers must not access images schema';
+        END IF;
+        IF NOT has_function_privilege('mycloud_app', 'app_private.can_read_images(uuid)', 'EXECUTE')
+           OR NOT has_function_privilege('mycloud_app', 'app_private.can_manage_images(uuid)', 'EXECUTE') THEN
+            RAISE EXCEPTION 'image catalogue RLS predicate grants are missing from mycloud_app';
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'app_private'
+              AND p.proname IN ('can_read_images', 'can_manage_images')
+              AND (p.proowner <> 'mycloud_owner'::regrole OR NOT p.prosecdef
+                   OR array_position(p.proconfig, 'search_path=pg_catalog') IS NULL)
+        ) THEN
+            RAISE EXCEPTION 'image RLS predicates must be fixed-path SECURITY DEFINER owned by mycloud_owner';
+        END IF;
+        IF has_table_privilege('mycloud_app', 'images.catalog', 'DELETE')
+           OR has_table_privilege('mycloud_app', 'images.catalog', 'UPDATE')
+           OR has_table_privilege('mycloud_app', 'images.versions', 'DELETE')
+           OR has_column_privilege('mycloud_app', 'images.versions', 'sha256_digest', 'UPDATE')
+           OR has_column_privilege('mycloud_app', 'images.versions', 'size_bytes', 'UPDATE') THEN
+            RAISE EXCEPTION 'mycloud_app must not delete images or mutate immutable version fields';
+        END IF;
+    END IF;
+
     IF has_table_privilege('mycloud_worker', 'tenancy.organizations', 'SELECT') THEN
         RAISE EXCEPTION 'mycloud_worker must not directly SELECT organizations';
     END IF;

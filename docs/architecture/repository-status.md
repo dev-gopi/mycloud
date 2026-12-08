@@ -32,7 +32,7 @@ Use the statuses below literally:
 |---|---|---|
 | Unified audit | Tenant-scoped query API and console over append-only IAM and inventory lifecycle streams | Other-domain event sources, correlation/request IDs, export, retention and archive policy remain future work. Existing streams remain owned by their source modules. |
 | Project IAM | Backend API and console for listing, adding, role changes, suspend/reactivate and removal; transactional project audit events; project creator/last-admin safety guards | Live PostgreSQL integration execution in the target environment remains required. Project invitations remain part of the parent organization invitation flow. |
-| Custom IAM policies | Policy documents, user/role attachments, exact action/resource evaluation, explicit Deny precedence, root break-glass behavior and policy audit events | Backend API only; policy editor/simulator UI, conditional/ABAC policies, custom roles, caching and policy export remain future work. Run the custom IAM policy PostgreSQL integration test against the target database. |
+| Custom IAM policies | Policy documents, user/role attachments, exact action/resource evaluation, explicit Deny precedence, root break-glass behavior, policy audit events, guided console editor, generated JSON preview, effective-access simulator and two-user permission comparison | Conditional/ABAC policies, custom roles, caching and policy export remain future work. Run the custom IAM policy PostgreSQL integration test and access-comparison checks against the target database. |
 | Organization member console | Backend member list, role changes, suspend/reactivate and removal | Console does not expose every backend action; add remove/suspend/reactivate controls with confirmation and self/owner safety. |
 | Invitation console | Create/list/revoke/resend backend endpoints | Console needs revoke/resend controls and clear delivery/error state. |
 | Quota console | Organization quota list and set-limit operation | Project-specific quota controls and historical metering charts are not a complete UI. `/usage` currently returns quota-ledger views, not a separate billing report. |
@@ -49,7 +49,7 @@ Use the statuses below literally:
 | Directory | Status | Intended ownership / do not duplicate |
 |---|---|---|
 | `internal/modules/audit/` | Implemented (read projection) | Tenant-scoped keyset-paginated API over IAM and inventory lifecycle streams. Keep source streams in their owning modules; additional domain sources and retention/export remain future work. |
-| `internal/modules/iam/` | Implemented (RBAC + custom policy evaluator) | Exact permission-catalog actions, organization/project resource scopes, explicit Deny precedence and tenant-scoped attachments. Policy editor/simulator and ABAC remain future work. |
+| `internal/modules/iam/` | Implemented (RBAC + custom policy evaluator) | Exact permission-catalog actions, organization/project resource scopes, explicit Deny precedence and tenant-scoped attachments. ABAC, customer-defined roles and policy caching remain future work. |
 | `internal/modules/images/` | Planned | Image metadata, immutable digest, validation, ownership, distribution and deprecation. Do not accept arbitrary host paths. |
 | `internal/modules/network/` | Planned | Tenant/project virtual networks, subnet/IPAM, routes, firewall/security groups and attachment lifecycle. |
 | `internal/modules/organizations/` | Deliberately deferred | Organization aggregate currently belongs to `tenancy`; extract only when it reduces coupling and preserves IAM/RLS invariants. |
@@ -104,3 +104,8 @@ These are real follow-up engineering tasks; passing current tests does not remov
 ## Audit limitations
 
 This document reflects the uploaded archive and static source inspection. It does not prove deployed configuration, live DNS/TLS, production authorization, actual multi-host placement, failover, capacity accuracy under mixed workloads, or a full real-browser E2E session. Run the project test and integration commands against the target environment after applying the overlay.
+
+
+## Resource operation management
+
+Project-scoped provisioning and cleanup operation history is exposed through `internal/modules/inventory/operations.go` and `internal/app/api/operation_handlers.go`. Immutable worker/queue events are recorded in `inventory.provisioning_job_events` by migration `00020`. Manual retry is intentionally limited to dead-lettered cleanup jobs; provisioning retries require fresh quota reservation and a separate recovery workflow.

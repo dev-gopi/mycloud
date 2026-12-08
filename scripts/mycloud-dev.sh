@@ -115,6 +115,17 @@ stop_process() {
   rm -f "$pid_file"
 }
 
+stop_compose_provisioning_worker() {
+  command -v docker >/dev/null 2>&1 || return 0
+
+  local container_id
+  container_id="$(docker compose --profile workers ps -q provisioning-worker 2>/dev/null || true)"
+  if [[ -n "$container_id" ]]; then
+    echo "Stopping Compose provisioning worker to avoid competing with the local worker..."
+    docker compose --profile workers stop provisioning-worker
+  fi
+}
+
 build_binaries() {
   require_cmd go
   echo "Building MyCloud Go entry points..."
@@ -198,6 +209,9 @@ up() {
   require_cmd docker; require_cmd curl; require_cmd make; require_cmd go
   ensure_env
   docker compose config --quiet
+  # The development supervisor owns the local worker process. Stop an older
+  # Compose-profile worker before starting infrastructure or local processes.
+  stop_compose_provisioning_worker
   echo "[1/6] Starting PostgreSQL, Redis, RabbitMQ, Keycloak and Mailpit..."
   docker compose up -d postgres redis rabbitmq
   docker compose --profile identity --profile mail up -d keycloak mailpit
@@ -261,6 +275,7 @@ down() {
     stop_process "$name"
   done
   if command -v docker >/dev/null 2>&1; then
+    docker compose --profile workers stop provisioning-worker 2>/dev/null || true
     docker compose stop keycloak mailpit postgres redis rabbitmq || true
   fi
   echo "MyCloud processes and Compose services stopped. Named volumes were preserved."
@@ -276,7 +291,7 @@ status() {
   if command -v docker >/dev/null 2>&1; then
     echo
     echo "Compose services:"
-    docker compose --profile identity --profile mail ps
+    docker compose --profile identity --profile mail --profile workers ps
   fi
 }
 
