@@ -107,6 +107,10 @@ type Application interface {
 	DeprecateVersion(context.Context, string, string, string, string) (Version, error)
 }
 
+func ValidateDigest(digest string) bool {
+	return digestPattern.MatchString(digest)
+}
+
 func ValidateScope(userID, organizationID string) error {
 	if !uuidPattern.MatchString(userID) || !uuidPattern.MatchString(organizationID) {
 		return ErrInvalidInput

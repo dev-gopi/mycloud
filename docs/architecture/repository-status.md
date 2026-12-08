@@ -1,6 +1,6 @@
 # Repository implementation status and package boundaries
 
-**Audit baseline:** uploaded MyCloud source archive inspected on 2026-12-07. This is a source-level review, not a formal security certification or a claim that every runtime path has been exercised on every deployment target.
+**Audit baseline:** uploaded MyCloud source archive inspected on 2026-12-08. This is a source-level review, not a formal security certification or a claim that every runtime path has been exercised on every deployment target.
 
 Use the statuses below literally:
 
@@ -25,6 +25,7 @@ Use the statuses below literally:
 | Host enrollment and placement | `internal/modules/compute`, `migrations/00016...` | One-time enrollment token digest, HTTPS heartbeat, capacity snapshots, host reservation and exact-region deterministic placement. The first release is organization-dedicated and single-region in practice. |
 | Invitation email | `internal/modules/notifications/outbox`, `cmd/worker/outbox` | Transactional PostgreSQL outbox polled by the SMTP worker; encrypted invitation secret material. |
 | Browser console | `internal/app/console` | Vanilla HTML/CSS/JavaScript embedded into the Go API. `web/` is not the active frontend source tree. |
+| Machine image catalogue and operator distribution | `internal/modules/images`, `cmd/image-import`, `cmd/image-distribute`, `internal/hostagent` | Organization-owned immutable QCOW2 versions, content-addressed storage, import validation, publication checks, and explicit operator-driven mTLS transfer to a selected host. Automatic distribution scheduling, host cache reconciliation, publisher signatures and malware scanning are not included. |
 
 ## Partial capabilities and missing product APIs
 
@@ -36,13 +37,13 @@ Use the statuses below literally:
 | Organization member console | Backend member list, role changes, suspend/reactivate and removal | Console does not expose every backend action; add remove/suspend/reactivate controls with confirmation and self/owner safety. |
 | Invitation console | Create/list/revoke/resend backend endpoints | Console needs revoke/resend controls and clear delivery/error state. |
 | Quota console | Organization quota list and set-limit operation | Project-specific quota controls and historical metering charts are not a complete UI. `/usage` currently returns quota-ledger views, not a separate billing report. |
-| Provisioning visibility | Job state reflected in inventory resource state; lifecycle events | A dedicated operation/job detail view, per-attempt history, retry/dead-letter administration and cross-resource activity view. |
+| Provisioning visibility | Project-scoped operation list and detail view, attempt history, failure reasons and guarded failed-cleanup retry; lifecycle events remain append-only | Dead-letter administration, operator recovery workflows for ambiguous provider outcomes and cross-resource activity views remain future work. |
 | Host capacity | Linux CPU count, `/proc/meminfo`, configured volume filesystem, operator reserve values | Capacity is host-level telemetry, not a libvirt scheduler inventory of every existing guest or other workload. Mixed-use hosts need stronger accounting/agent discovery before overcommit policies are offered. |
 | Host credentials | Enrollment token and bearer-authenticated HTTPS heartbeat | Credential rotation/revocation workflow and expiry policy. Treat the enrollment token as a bootstrap secret and protect host config files. |
 | Regions | Free-form validated region IDs and exact-match placement | Managed region/zone catalogue, lifecycle/maintenance controls, capability metadata and migration of existing strings. |
 | Local storage | QCOW2 overlay creation/deletion on a configured filesystem | Persistent volume service, attach/detach, resize, snapshots, backups, encryption policy, replication and cross-host storage. |
 | Networking | VM attaches to a preconfigured libvirt network | Tenant networks, subnet/CIDR allocation, IPAM, routers, security groups, public IPs, DHCP lifecycle and OVN. |
-| Images | Host-local pre-provisioned QCOW2 base image with path/symlink constraints | Catalogue, upload/quarantine, digest/signature verification, format validation, scanning, immutable versions and distribution to hosts. |
+| Images | Organization catalogue, immutable content-addressed QCOW2 versions, validated import and explicit mTLS distribution to a selected host | Automatic desired-image reconciliation, automatic catalogue-version selection during VM provisioning, signed publisher attestations and malware scanning. |
 
 ## Planned directories: why they exist and what belongs there
 
@@ -50,7 +51,7 @@ Use the statuses below literally:
 |---|---|---|
 | `internal/modules/audit/` | Implemented (read projection) | Tenant-scoped keyset-paginated API over IAM and inventory lifecycle streams. Keep source streams in their owning modules; additional domain sources and retention/export remain future work. |
 | `internal/modules/iam/` | Implemented (RBAC + custom policy evaluator) | Exact permission-catalog actions, organization/project resource scopes, explicit Deny precedence and tenant-scoped attachments. ABAC, customer-defined roles and policy caching remain future work. |
-| `internal/modules/images/` | Planned | Image metadata, immutable digest, validation, ownership, distribution and deprecation. Do not accept arbitrary host paths. |
+| `internal/modules/images/` | Implemented | Organization-scoped catalogue, immutable versions, digest validation, publication/deprecation lifecycle and tenant isolation. Host transfer is owned by the host agent and operator CLI; do not accept arbitrary host paths. |
 | `internal/modules/network/` | Planned | Tenant/project virtual networks, subnet/IPAM, routes, firewall/security groups and attachment lifecycle. |
 | `internal/modules/organizations/` | Deliberately deferred | Organization aggregate currently belongs to `tenancy`; extract only when it reduces coupling and preserves IAM/RLS invariants. |
 | `internal/modules/projects/` | Deliberately deferred | Project aggregate currently belongs to `tenancy` with authorization in `iam`; do not create a duplicate repository. |

@@ -4,7 +4,7 @@
 
 The compute module provides an organization-owned compute host registry, one-time host enrollment credentials, periodic capacity heartbeats, durable capacity reservations, and worker-side placement for the KVM/libvirt provider.
 
-The first scheduling model is intentionally **organization-dedicated**: a registered host belongs to one organization and is eligible only for resources belonging to that organization and matching its region. Shared multi-tenant hosts, host groups, zones, live migration, dynamic image distribution, autoscaling and automated failover are not included.
+The first scheduling model is intentionally **organization-dedicated**: a registered host belongs to one organization and is eligible only for resources belonging to that organization and matching its region. Shared multi-tenant hosts, host groups, zones, live migration, automatic image distribution scheduling, host-cache reconciliation, autoscaling and automated failover are not included. Operators can explicitly distribute a published image to a selected host using the mTLS workflow in [image distribution](image-distribution.md).
 
 ## Trust boundary
 
@@ -118,7 +118,7 @@ A new `libvirt` `compute.instance` resource must have `quantity: 1`, a `region` 
 }
 ```
 
-The image filename must already exist under the host's configured `LIBVIRT_IMAGE_DIR` and pass the host-agent path checks. Image distribution is not included.
+The image filename must already exist under the host's configured `LIBVIRT_IMAGE_DIR` and pass the host-agent path checks. Operators can distribute a published catalogue version to a selected host before launching a VM; the current provisioning path does not resolve a catalogue version or synchronize the image automatically. See [image distribution](image-distribution.md).
 
 The placement function filters hosts to the same organization and region, `online` status, a heartbeat and capacity snapshot no older than 90 seconds, and sufficient vCPU, memory and disk after subtracting active reservations. It uses deterministic best-fit ordering and locks the candidate host row with `FOR UPDATE ... SKIP LOCKED`, so concurrent workers cannot over-reserve a host. The same resource keeps the same host reservation through retries and deletion. Capacity is released only after a provisioning job is permanently dead-lettered or a delete job succeeds.
 

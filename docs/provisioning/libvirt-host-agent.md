@@ -4,7 +4,7 @@
 
 The initial compute backend is KVM/QEMU managed by libvirt. The provisioning worker does not mount the hypervisor socket and does not execute host commands. It calls one configured host agent over HTTPS with mutual TLS. The host agent accepts only a client certificate signed by the configured CA and containing one of the explicitly allowed DNS SAN values. It exposes only `POST /v1/provision` and `POST /v1/delete`; it has no shell, arbitrary command, or generic libvirt API endpoint.
 
-Static mode supports one explicitly configured region and agent endpoint per provisioning worker. It does not add multi-host placement, host registration/enrollment, VM networking orchestration, cloud-init, snapshots, live migration, or image distribution. Host-agent CA/certificates are provisioned out-of-band and must be rotated by an operator.
+Static mode supports one explicitly configured region and agent endpoint per provisioning worker. It does not add multi-host placement, host registration/enrollment, VM networking orchestration, cloud-init, snapshots or live migration. Published images can be copied to a selected host through the separate mTLS image-transfer endpoint and operator utility; this does not add automatic distribution scheduling or catalogue selection during VM provisioning. Host-agent CA/certificates are provisioned out-of-band and must be rotated by an operator. See [image distribution](../compute/image-distribution.md).
 
 ## Compute metadata contract
 
@@ -48,11 +48,13 @@ sudo useradd --system --home /var/lib/mycloud-host-agent --shell /usr/sbin/nolog
 sudo install -d -o mycloud-agent -g mycloud-agent -m 0700 /var/lib/mycloud-host-agent
 # QEMU needs group read/write on VM disk files, not write permission on this directory.
 sudo install -d -o mycloud-agent -g libvirt-qemu -m 2750 /var/lib/libvirt/images/mycloud
-# The agent must be able to read base images, but must not modify the catalogue.
-sudo install -d -o root -g libvirt-qemu -m 0750 /var/lib/mycloud/images
+# The control-plane catalogue is not mounted on the host. The operator transfer
+# installs published image blobs into this host-local, digest-addressed directory.
+sudo install -d -o root -g root -m 0755 /var/lib/mycloud
+sudo install -d -o mycloud-agent -g libvirt-qemu -m 2750 /var/lib/mycloud/images
 ```
 
-Place pre-approved base images in `/var/lib/mycloud/images`, owned by `root:libvirt-qemu` and readable by the agent through its `libvirt-qemu` primary group (for example, `sudo install -o root -g libvirt-qemu -m 0640 ubuntu-24.04-server.qcow2 /var/lib/mycloud/images/ubuntu-24.04-server.qcow2`). Verify each image before publishing it to the agent's image directory. The agent does not download images or accept an image URL.
+The image directory must exist before starting the systemd service because `ProtectSystem=strict` permits writes only to the paths listed in `ReadWritePaths`. The directory is owned by `mycloud-agent:libvirt-qemu` with mode `2750`; the host agent writes image files as `0640`, and QEMU reads them through the `libvirt-qemu` group. The host agent installs only digest-named QCOW2 objects through the mTLS transfer endpoint. Follow [image distribution](../compute/image-distribution.md) to copy a published catalogue version to this directory. The agent does not fetch arbitrary image URLs.
 
 ## Build and install the host agent
 
@@ -91,6 +93,7 @@ HOST_AGENT_CLIENT_CA_FILE=/etc/mycloud/certs/ca.crt
 HOST_AGENT_ALLOWED_CLIENT_DNS=mycloud-provisioner.local
 HOST_AGENT_STATE_DIR=/var/lib/mycloud-host-agent
 HOST_AGENT_OPERATION_TIMEOUT=5m
+HOST_AGENT_IMAGE_TRANSFER_TIMEOUT=45m
 HOST_AGENT_MAX_CONCURRENCY=4
 LIBVIRT_IMAGE_DIR=/var/lib/mycloud/images
 LIBVIRT_VOLUME_DIR=/var/lib/libvirt/images/mycloud

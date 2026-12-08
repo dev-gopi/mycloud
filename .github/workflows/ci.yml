@@ -28,6 +28,8 @@ jobs:
           fi
       - name: Build host-agent binary
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/mycloud-host-agent ./cmd/host-agent
+      - name: Build image distribution utility
+        run: CGO_ENABLED=0 go build -trimpath -o /tmp/mycloud-image-distribute ./cmd/image-distribute
       - name: Unit tests
         run: go test ./...
       - name: Vet

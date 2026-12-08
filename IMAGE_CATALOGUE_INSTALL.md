@@ -69,6 +69,8 @@ make test-image-integration
 
 This test creates two organizations, checks that one cannot read the other's image, registers and publishes an immutable version, deprecates it, verifies that it cannot be republished, and checks that the API database role cannot directly delete versions or modify their content digest.
 
-## Current boundary
+## Distribute a published image to a compute host
 
-The catalogue and local image blob store are implemented. Automatic distribution, host-side cache reconciliation, signed publisher attestations, malware scanning, and VM launch selection are not part of this update. Until a separate host-distribution workflow is implemented, operators must place the selected QCOW2 file in each compute host's configured image directory.
+The repository now includes an operator-driven transfer over the host agent's mTLS endpoint. Build and run `mycloud-image-distribute` after publishing a version in the catalogue. The transfer verifies the source digest, checks whether the host already has the same object, and atomically installs the image by digest in `LIBVIRT_IMAGE_DIR`.
+
+Follow [the image distribution guide](docs/compute/image-distribution.md) for host directory permissions, mTLS requirements, the transfer command and verification. Distribution is an explicit operator action; automatic host-cache reconciliation, automatic image selection during VM launch, signed publisher attestations and malware scanning remain separate work. A checksum confirms content identity, not who published the image or whether it is safe.

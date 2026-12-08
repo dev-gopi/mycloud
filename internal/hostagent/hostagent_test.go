@@ -428,3 +428,15 @@ func TestEnsureVolumeRemovesPartialOutputOnFailure(t *testing.T) {
 		t.Fatalf("partial qemu-img output should be removed, found %v", entries)
 	}
 }
+
+func TestImageTransferTimeoutValidation(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	cfg.ImageTransferTimeout = time.Minute - time.Second
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("image transfer timeout below minimum should be rejected")
+	}
+	cfg.ImageTransferTimeout = 45 * time.Minute
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid image transfer timeout rejected: %v", err)
+	}
+}

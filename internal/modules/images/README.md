@@ -13,6 +13,8 @@ This package owns the organization-scoped machine image catalogue and immutable 
 
 ## Deliberate boundaries
 
-The first release accepts QCOW2 files imported by an operator using `cmd/image-import`. It does not accept arbitrary filesystem paths over the API, distribute images to compute hosts, scan images for malware, or create virtual machines. Compute hosts still use their configured local image directory.
+QCOW2 files are imported by an operator using `cmd/image-import`; arbitrary filesystem paths are never accepted over the API. Published content-addressed blobs can be copied to a selected compute host through the mTLS host-agent endpoint using `cmd/image-distribute`. The host verifies the byte count, QCOW2 header and SHA-256 digest before atomically installing the digest-named file.
 
-See [the image catalogue guide](../../../docs/compute/image-catalogue.md) for the import, registration and publication workflow.
+This module does not schedule distribution, reconcile a desired image set across hosts, scan images for malware, verify publisher signatures, or automatically select catalogue versions during VM launch. The provisioning contract still receives a safe image filename.
+
+See [the image catalogue guide](../../../docs/compute/image-catalogue.md) and [image distribution guide](../../../docs/compute/image-distribution.md) for the operator workflows.

@@ -18,7 +18,7 @@ A control-plane outage must not automatically stop already-running VMs. New mana
 
 Development: Go API runs on the host; PostgreSQL, Redis and RabbitMQ run in Docker Compose. Keycloak is an optional local profile.
 
-Current architecture: organization-dedicated hosts registered through the API, with each host reporting capacity over HTTPS using a one-time enrollment credential. The provisioning worker can opt into database-backed placement and continues to use mTLS and the constrained host-agent contract. Host fleets are matched by organization and exact region. The current scheduler uses sticky reservations and does not automatically migrate or fail over VMs. Future production work includes host groups/zones, HA control-plane dependencies, image distribution, independent monitoring, scheduling fairness and explicit recovery workflows.
+Current architecture: organization-dedicated hosts registered through the API, with each host reporting capacity over HTTPS using a one-time enrollment credential. The provisioning worker can opt into database-backed placement and continues to use mTLS and the constrained host-agent contract. Host fleets are matched by organization and exact region. Operators can distribute published, content-addressed machine images to a selected host over the host agent's mTLS image endpoint. The current scheduler uses sticky reservations and does not automatically migrate or fail over VMs or synchronize a desired image set. Future production work includes host groups/zones, HA control-plane dependencies, automatic image distribution scheduling and cache reconciliation, independent monitoring, scheduling fairness and explicit recovery workflows.
 
 ## Resource lifecycle
 
@@ -29,7 +29,7 @@ Customer API requests are validated and authorized. The control plane records de
 - Multi-region placement
 - Cross-organization shared compute hosts
 - Automatic host failover, live migration or scheduler-driven VM evacuation
-- Host image distribution and cloud-init customization
+- Automatic image distribution scheduling, host cache reconciliation and cloud-init customization
 - Public customer onboarding
 - Production billing
 - Production-grade HA

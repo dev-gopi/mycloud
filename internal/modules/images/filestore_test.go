@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -101,5 +102,37 @@ func TestFileStoreDoesNotInstallBlobWhenValidationFails(t *testing.T) {
 	}
 	if blob != (BlobInfo{}) {
 		t.Fatalf("failed import returned blob metadata: %+v", blob)
+	}
+}
+
+func TestFileStoreOpenVerifiedReturnsSeekedVerifiedFile(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewFileStore(filepath.Join(root, "store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := append([]byte("QFI\xfb"), []byte("open-verified-image")...)
+	source := filepath.Join(root, "image.qcow2")
+	if err := os.WriteFile(source, payload, 0600); err != nil {
+		t.Fatal(err)
+	}
+	blob, err := store.Import(context.Background(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, opened, err := store.OpenVerified(context.Background(), blob.SHA256Digest)
+	if err != nil {
+		t.Fatalf("open verified image: %v", err)
+	}
+	defer file.Close()
+	if opened != blob {
+		t.Fatalf("opened image metadata=%+v want %+v", opened, blob)
+	}
+	readBack, err := io.ReadAll(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(readBack) != string(payload) {
+		t.Fatal("verified image content changed")
 	}
 }

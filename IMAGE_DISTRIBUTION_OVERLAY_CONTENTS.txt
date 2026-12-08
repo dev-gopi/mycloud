@@ -1,0 +1,37 @@
+Image distribution update — overlay contents
+
+Apply this archive from the repository root. It adds the operator-driven mTLS image transfer workflow and updates the host-agent service/documentation.
+No database migration is included. No existing file is deleted.
+
+Added files (8):
+  IMAGE_DISTRIBUTION_INSTALL.md
+  cmd/image-distribute/main.go
+  cmd/image-distribute/main_test.go
+  docs/compute/image-distribution.md
+  internal/hostagent/image_store.go
+  internal/hostagent/image_store_test.go
+  internal/hostagent/image_transfer_test.go
+  IMAGE_DISTRIBUTION_OVERLAY_CONTENTS.txt
+
+Updated files (19):
+  .env.example
+  .github/workflows/ci.yml
+  IMAGE_CATALOGUE_INSTALL.md
+  Makefile
+  README.md
+  cmd/host-agent/README.md
+  deploy/systemd/mycloud-host-agent.service
+  docs/architecture/overview.md
+  docs/architecture/repository-status.md
+  docs/compute/host-registration-and-placement.md
+  docs/compute/image-catalogue.md
+  docs/provisioning/libvirt-host-agent.md
+  internal/hostagent/config.go
+  internal/hostagent/hostagent_test.go
+  internal/hostagent/server.go
+  internal/modules/images/README.md
+  internal/modules/images/filestore.go
+  internal/modules/images/filestore_test.go
+  internal/modules/images/types.go
+
+Deleted files (0): none

@@ -41,4 +41,5 @@ The catalogue is organization-scoped. PostgreSQL RLS and the `mycloud_app` grant
 
 ## Current limitations
 
-The initial implementation stores one copy in the control-plane local image store. It does **not** automatically distribute blobs to compute hosts, maintain host caches, sign image publisher attestations, scan for malware, or make an image automatically available to VM launch. Until host distribution is implemented, operators must install the selected QCOW2 image in each compute host's configured image directory. Do not treat an image as production-trusted solely because it has a matching checksum; the checksum proves content identity, not publisher identity or absence of malware.
+The catalogue stores one copy in the control-plane local image store. Operators can distribute a published blob to a host through the mTLS host-agent image endpoint and the `mycloud-image-distribute` utility; see [image distribution](image-distribution.md). Automatic distribution scheduling, host cache reconciliation, signed publisher attestations, malware scanning and automatic catalogue selection during VM launch are not implemented yet. Do not treat an image as production-trusted solely because it has a matching checksum; the checksum proves content identity, not publisher identity or absence of malware.
+

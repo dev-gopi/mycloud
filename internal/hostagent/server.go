@@ -19,13 +19,18 @@ import (
 
 const maxOperationBody = 64 << 10
 
+const maxImageTransferBody int64 = maxHostImageBytes
+
 type HTTPHandler struct {
-	region    string
-	executor  Executor
-	journal   *Journal
-	logger    *slog.Logger
-	semaphore chan struct{}
-	opTimeout time.Duration
+	region         string
+	executor       Executor
+	journal        *Journal
+	logger         *slog.Logger
+	semaphore      chan struct{}
+	opTimeout      time.Duration
+	imageStore     *ImageStore
+	imageTimeout   time.Duration
+	imageSemaphore chan struct{}
 }
 
 type errorResponse struct {
@@ -43,7 +48,11 @@ func NewHTTPHandler(cfg Config, executor Executor, journal *Journal, logger *slo
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &HTTPHandler{region: cfg.Region, executor: executor, journal: journal, logger: logger, semaphore: make(chan struct{}, cfg.MaxConcurrency), opTimeout: cfg.OperationTimeout}, nil
+	imageStore, err := NewImageStore(cfg.ImageDir)
+	if err != nil {
+		return nil, fmt.Errorf("initialize host image store: %w", err)
+	}
+	return &HTTPHandler{region: cfg.Region, executor: executor, journal: journal, logger: logger, semaphore: make(chan struct{}, cfg.MaxConcurrency), opTimeout: cfg.OperationTimeout, imageStore: imageStore, imageTimeout: cfg.imageTransferTimeout(), imageSemaphore: make(chan struct{}, 1)}, nil
 }
 
 func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +70,11 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		return
+	}
+
+	if strings.HasPrefix(r.URL.Path, "/v1/images/") {
+		h.handleImage(w, r)
 		return
 	}
 
@@ -128,6 +142,102 @@ func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+type imageTransferError struct {
+	Error string `json:"error"`
+}
+
+func (h *HTTPHandler) handleImage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.EscapedPath() != r.URL.Path {
+		writeJSON(w, http.StatusBadRequest, imageTransferError{Error: "image transfer endpoint requires a canonical digest URL without query parameters"})
+		return
+	}
+	digest := strings.TrimPrefix(r.URL.Path, "/v1/images/")
+	if strings.Contains(digest, "/") || !imageDigestPattern.MatchString(digest) {
+		writeJSON(w, http.StatusBadRequest, imageTransferError{Error: "image digest must be 64 lowercase hexadecimal characters"})
+		return
+	}
+	if r.Method != http.MethodHead && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "HEAD, PUT")
+		writeJSON(w, http.StatusMethodNotAllowed, imageTransferError{Error: "method not allowed"})
+		return
+	}
+	// Both HEAD and PUT hash or write the full image. Bound their combined
+	// disk and CPU load so concurrent metadata checks cannot starve uploads.
+	select {
+	case h.imageSemaphore <- struct{}{}:
+		defer func() { <-h.imageSemaphore }()
+	case <-r.Context().Done():
+		return
+	}
+	if r.Method == http.MethodHead {
+		ctx, cancel := context.WithTimeout(r.Context(), h.imageTimeout)
+		defer cancel()
+		image, err := h.imageStore.Inspect(ctx, digest)
+		if err != nil {
+			if errors.Is(err, ErrImageBlobMissing) {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			writeJSON(w, http.StatusInternalServerError, imageTransferError{Error: "could not inspect installed image"})
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprintf("%d", image.SizeBytes))
+		w.Header().Set("ETag", `"`+image.SHA256Digest+`"`)
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if encoding := strings.TrimSpace(r.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
+		writeJSON(w, http.StatusUnsupportedMediaType, imageTransferError{Error: "content encoding is not supported"})
+		return
+	}
+	if r.Header.Get("Content-Range") != "" {
+		writeJSON(w, http.StatusBadRequest, imageTransferError{Error: "partial image uploads are not supported"})
+		return
+	}
+	mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaErr != nil || mediaType != "application/octet-stream" {
+		writeJSON(w, http.StatusUnsupportedMediaType, imageTransferError{Error: "content type must be application/octet-stream"})
+		return
+	}
+	if r.ContentLength < 0 {
+		writeJSON(w, http.StatusLengthRequired, imageTransferError{Error: "Content-Length is required for image transfers"})
+		return
+	}
+	if r.ContentLength < 4 {
+		writeJSON(w, http.StatusBadRequest, imageTransferError{Error: "image body is too small to be a QCOW2 file"})
+		return
+	}
+	if r.ContentLength > maxImageTransferBody {
+		writeJSON(w, http.StatusRequestEntityTooLarge, imageTransferError{Error: "image exceeds the host transfer size limit"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), h.imageTimeout)
+	defer cancel()
+	stopClose := context.AfterFunc(ctx, func() { _ = r.Body.Close() })
+	defer stopClose()
+	image, err := h.imageStore.Install(ctx, digest, r.ContentLength, r.Body)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrImageInvalid):
+			writeJSON(w, http.StatusBadRequest, imageTransferError{Error: "the uploaded file is not a valid QCOW2 image"})
+		case errors.Is(err, ErrImageDigestMismatch):
+			writeJSON(w, http.StatusUnprocessableEntity, imageTransferError{Error: "uploaded image size or SHA-256 digest does not match the requested object"})
+		case errors.Is(err, context.DeadlineExceeded):
+			writeJSON(w, http.StatusRequestTimeout, imageTransferError{Error: "image transfer exceeded the configured timeout"})
+		default:
+			h.logger.ErrorContext(ctx, "host_image_install_failed", slog.String("digest", digest), slog.Any("error", err))
+			writeJSON(w, http.StatusInternalServerError, imageTransferError{Error: "host image could not be installed"})
+		}
+		return
+	}
+	status := http.StatusCreated
+	if image.AlreadyPresent {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, image)
+}
+
 func decodeJob(w http.ResponseWriter, r *http.Request) (contract.Job, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxOperationBody)
 	defer r.Body.Close()
@@ -185,8 +295,12 @@ func NewServer(cfg Config, handler http.Handler) (*Server, error) {
 	}
 	return &Server{config: cfg, http: &http.Server{
 		Addr: cfg.ListenAddr, Handler: handler, TLSConfig: tlsConfig,
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
-		WriteTimeout: cfg.OperationTimeout + 10*time.Second, IdleTimeout: 60 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		// Allow large, authenticated image transfers while retaining an absolute
+		// connection bound. The image handler enforces the same timeout per request.
+		ReadTimeout:    cfg.imageTransferTimeout() + 10*time.Second,
+		WriteTimeout:   cfg.imageTransferTimeout() + 10*time.Second,
+		IdleTimeout:    60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}}, nil
 }

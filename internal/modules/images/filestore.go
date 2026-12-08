@@ -155,6 +155,10 @@ func (s *FileStore) Inspect(ctx context.Context, digest string) (BlobInfo, error
 		return BlobInfo{}, fmt.Errorf("open image blob: %w", err)
 	}
 	defer file.Close()
+	openedInfo, err := file.Stat()
+	if err != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) || openedInfo.Size() < 4 || openedInfo.Size() > maxImageSizeBytes {
+		return BlobInfo{}, ErrInvalidInput
+	}
 	magic := make([]byte, 4)
 	if _, err := io.ReadFull(file, magic); err != nil || string(magic) != "QFI\xfb" {
 		return BlobInfo{}, ErrInvalidInput
@@ -170,7 +174,65 @@ func (s *FileStore) Inspect(ctx context.Context, digest string) (BlobInfo, error
 	if actual != digest {
 		return BlobInfo{}, ErrDigestMismatch
 	}
-	return BlobInfo{SHA256Digest: actual, SizeBytes: info.Size()}, nil
+	return BlobInfo{SHA256Digest: actual, SizeBytes: openedInfo.Size()}, nil
+}
+
+// OpenVerified opens the content-addressed image after verifying its bytes.
+// The returned file is positioned at the start so callers can stream the same
+// opened object without a path-based time-of-check/time-of-use race.
+func (s *FileStore) OpenVerified(ctx context.Context, digest string) (*os.File, BlobInfo, error) {
+	if s == nil || s.root == "" {
+		return nil, BlobInfo{}, ErrNotConfigured
+	}
+	if !digestPattern.MatchString(digest) {
+		return nil, BlobInfo{}, ErrInvalidInput
+	}
+	path := filepath.Join(s.root, digest+".qcow2")
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, BlobInfo{}, ErrBlobNotFound
+	}
+	if err != nil {
+		return nil, BlobInfo{}, fmt.Errorf("inspect image blob: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() < 4 || info.Size() > maxImageSizeBytes {
+		return nil, BlobInfo{}, ErrInvalidInput
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, BlobInfo{}, fmt.Errorf("open image blob: %w", err)
+	}
+	openedInfo, err := file.Stat()
+	if err != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) || openedInfo.Size() < 4 || openedInfo.Size() > maxImageSizeBytes {
+		_ = file.Close()
+		return nil, BlobInfo{}, ErrInvalidInput
+	}
+	closeOnError := true
+	defer func() {
+		if closeOnError {
+			_ = file.Close()
+		}
+	}()
+	magic := make([]byte, 4)
+	if _, err := io.ReadFull(file, magic); err != nil || string(magic) != "QFI\xfb" {
+		return nil, BlobInfo{}, ErrInvalidInput
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, BlobInfo{}, err
+	}
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, contextReader{ctx: ctx, reader: file}); err != nil {
+		return nil, BlobInfo{}, fmt.Errorf("calculate image digest: %w", err)
+	}
+	actual := hex.EncodeToString(hasher.Sum(nil))
+	if actual != digest {
+		return nil, BlobInfo{}, ErrDigestMismatch
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, BlobInfo{}, err
+	}
+	closeOnError = false
+	return file, BlobInfo{SHA256Digest: actual, SizeBytes: openedInfo.Size()}, nil
 }
 
 type contextReader struct {

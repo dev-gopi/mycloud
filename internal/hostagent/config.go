@@ -16,55 +16,57 @@ import (
 var safeNetworkName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Config struct {
-	ListenAddr         string
-	Region             string
-	ServerCertFile     string
-	ServerKeyFile      string
-	ClientCAFile       string
-	AllowedClientDNS   []string
-	StateDir           string
-	ImageDir           string
-	VolumeDir          string
-	NetworkName        string
-	LibvirtURI         string
-	VirshPath          string
-	QEMUImgPath        string
-	EmulatorPath       string
-	OperationTimeout   time.Duration
-	MaxConcurrency     int
-	ControlPlaneURL    string
-	HostID             string
-	EnrollmentToken    string
-	ControlPlaneCAFile string
-	HeartbeatInterval  time.Duration
-	ReservedVCPUs      int
-	ReservedMemoryMiB  int64
-	ReservedDiskGiB    int64
+	ListenAddr           string
+	Region               string
+	ServerCertFile       string
+	ServerKeyFile        string
+	ClientCAFile         string
+	AllowedClientDNS     []string
+	StateDir             string
+	ImageDir             string
+	VolumeDir            string
+	NetworkName          string
+	LibvirtURI           string
+	VirshPath            string
+	QEMUImgPath          string
+	EmulatorPath         string
+	OperationTimeout     time.Duration
+	ImageTransferTimeout time.Duration
+	MaxConcurrency       int
+	ControlPlaneURL      string
+	HostID               string
+	EnrollmentToken      string
+	ControlPlaneCAFile   string
+	HeartbeatInterval    time.Duration
+	ReservedVCPUs        int
+	ReservedMemoryMiB    int64
+	ReservedDiskGiB      int64
 }
 
 func LoadConfig() (Config, error) {
 	cfg := Config{
-		ListenAddr:         stringEnv("HOST_AGENT_LISTEN_ADDR", ":9443"),
-		Region:             strings.TrimSpace(os.Getenv("HOST_AGENT_REGION")),
-		ServerCertFile:     strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_CERT_FILE")),
-		ServerKeyFile:      strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_KEY_FILE")),
-		ClientCAFile:       strings.TrimSpace(os.Getenv("HOST_AGENT_CLIENT_CA_FILE")),
-		AllowedClientDNS:   csvEnv("HOST_AGENT_ALLOWED_CLIENT_DNS"),
-		StateDir:           stringEnv("HOST_AGENT_STATE_DIR", "/var/lib/mycloud-host-agent"),
-		ImageDir:           stringEnv("LIBVIRT_IMAGE_DIR", "/var/lib/mycloud/images"),
-		VolumeDir:          stringEnv("LIBVIRT_VOLUME_DIR", "/var/lib/libvirt/images/mycloud"),
-		NetworkName:        stringEnv("LIBVIRT_NETWORK", "default"),
-		LibvirtURI:         stringEnv("LIBVIRT_URI", "qemu:///system"),
-		VirshPath:          stringEnv("LIBVIRT_VIRSH_PATH", "/usr/bin/virsh"),
-		QEMUImgPath:        stringEnv("LIBVIRT_QEMU_IMG_PATH", "/usr/bin/qemu-img"),
-		EmulatorPath:       stringEnv("LIBVIRT_EMULATOR_PATH", "/usr/bin/qemu-system-x86_64"),
-		OperationTimeout:   5 * time.Minute,
-		MaxConcurrency:     4,
-		ControlPlaneURL:    strings.TrimSpace(os.Getenv("HOST_AGENT_CONTROL_PLANE_URL")),
-		HostID:             strings.TrimSpace(os.Getenv("HOST_AGENT_ID")),
-		EnrollmentToken:    strings.TrimSpace(os.Getenv("HOST_AGENT_ENROLLMENT_TOKEN")),
-		ControlPlaneCAFile: strings.TrimSpace(os.Getenv("HOST_AGENT_CONTROL_PLANE_CA_FILE")),
-		HeartbeatInterval:  30 * time.Second,
+		ListenAddr:           stringEnv("HOST_AGENT_LISTEN_ADDR", ":9443"),
+		Region:               strings.TrimSpace(os.Getenv("HOST_AGENT_REGION")),
+		ServerCertFile:       strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_CERT_FILE")),
+		ServerKeyFile:        strings.TrimSpace(os.Getenv("HOST_AGENT_TLS_KEY_FILE")),
+		ClientCAFile:         strings.TrimSpace(os.Getenv("HOST_AGENT_CLIENT_CA_FILE")),
+		AllowedClientDNS:     csvEnv("HOST_AGENT_ALLOWED_CLIENT_DNS"),
+		StateDir:             stringEnv("HOST_AGENT_STATE_DIR", "/var/lib/mycloud-host-agent"),
+		ImageDir:             stringEnv("LIBVIRT_IMAGE_DIR", "/var/lib/mycloud/images"),
+		VolumeDir:            stringEnv("LIBVIRT_VOLUME_DIR", "/var/lib/libvirt/images/mycloud"),
+		NetworkName:          stringEnv("LIBVIRT_NETWORK", "default"),
+		LibvirtURI:           stringEnv("LIBVIRT_URI", "qemu:///system"),
+		VirshPath:            stringEnv("LIBVIRT_VIRSH_PATH", "/usr/bin/virsh"),
+		QEMUImgPath:          stringEnv("LIBVIRT_QEMU_IMG_PATH", "/usr/bin/qemu-img"),
+		EmulatorPath:         stringEnv("LIBVIRT_EMULATOR_PATH", "/usr/bin/qemu-system-x86_64"),
+		OperationTimeout:     5 * time.Minute,
+		ImageTransferTimeout: 45 * time.Minute,
+		MaxConcurrency:       4,
+		ControlPlaneURL:      strings.TrimSpace(os.Getenv("HOST_AGENT_CONTROL_PLANE_URL")),
+		HostID:               strings.TrimSpace(os.Getenv("HOST_AGENT_ID")),
+		EnrollmentToken:      strings.TrimSpace(os.Getenv("HOST_AGENT_ENROLLMENT_TOKEN")),
+		ControlPlaneCAFile:   strings.TrimSpace(os.Getenv("HOST_AGENT_CONTROL_PLANE_CA_FILE")),
+		HeartbeatInterval:    30 * time.Second,
 	}
 	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_OPERATION_TIMEOUT")); raw != "" {
 		v, err := time.ParseDuration(raw)
@@ -72,6 +74,13 @@ func LoadConfig() (Config, error) {
 			return Config{}, fmt.Errorf("parse HOST_AGENT_OPERATION_TIMEOUT: %w", err)
 		}
 		cfg.OperationTimeout = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_IMAGE_TRANSFER_TIMEOUT")); raw != "" {
+		v, err := time.ParseDuration(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse HOST_AGENT_IMAGE_TRANSFER_TIMEOUT: %w", err)
+		}
+		cfg.ImageTransferTimeout = v
 	}
 	if raw := strings.TrimSpace(os.Getenv("HOST_AGENT_MAX_CONCURRENCY")); raw != "" {
 		v, err := strconv.Atoi(raw)
@@ -140,6 +149,9 @@ func (c Config) Validate() error {
 	if c.OperationTimeout < 10*time.Second || c.OperationTimeout > 30*time.Minute {
 		return fmt.Errorf("HOST_AGENT_OPERATION_TIMEOUT must be between 10s and 30m")
 	}
+	if c.ImageTransferTimeout != 0 && (c.ImageTransferTimeout < time.Minute || c.ImageTransferTimeout > 4*time.Hour) {
+		return fmt.Errorf("HOST_AGENT_IMAGE_TRANSFER_TIMEOUT must be between 1m and 4h")
+	}
 	if c.MaxConcurrency < 1 || c.MaxConcurrency > 32 {
 		return fmt.Errorf("HOST_AGENT_MAX_CONCURRENCY must be between 1 and 32")
 	}
@@ -163,6 +175,13 @@ func (c Config) Validate() error {
 		return fmt.Errorf("host reserved capacity values cannot be negative or exceed supported limits")
 	}
 	return nil
+}
+
+func (c Config) imageTransferTimeout() time.Duration {
+	if c.ImageTransferTimeout <= 0 {
+		return 45 * time.Minute
+	}
+	return c.ImageTransferTimeout
 }
 
 func (c Config) ServerTLSConfig() (*tls.Config, error) {

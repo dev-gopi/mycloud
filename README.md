@@ -10,6 +10,7 @@ MyCloud is a multi-tenant cloud control-plane foundation built as a Go modular m
 - Project-scoped resource inventory with idempotent registration, quota-backed lifecycle transitions, and append-only audit history.
 - Append-only resource measurement events, exact-decimal ingestion, hourly counter aggregation, current gauge projections, project quota reconciliation, and tenant-scoped audit history over IAM and inventory lifecycle streams.
 - Durable provisioning/deletion jobs, an mTLS libvirt host agent, organization-owned compute host registration, capacity heartbeats, durable capacity reservations, and deterministic host placement.
+- Organization-owned machine image catalogues, immutable content-addressed QCOW2 versions, validated operator imports, and explicit mTLS distribution of published images to a selected compute host.
 
 ## Local prerequisites
 
@@ -61,7 +62,7 @@ Quota model and API details: [`docs/quotas/resource-quotas.md`](docs/quotas/reso
 
 ## Status
 
-The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, PostgreSQL-backed durable resource provisioning jobs, and a KVM/libvirt host-management foundation. Compute infrastructure includes organization-dedicated host registration, one-time enrollment credentials, authenticated capacity heartbeats, per-resource capacity reservations, and deterministic placement within an exact region. Project IAM provides project-scoped member administration with append-only project membership audit events, active parent-organization membership enforcement, creator/last-admin protection, and a separate per-action rate limit. Audit and onboarding include normalized tenant-scoped audit history, an immutable organization root (the organization creator), read-only security-auditor access, and Keycloak reconciliation for self-registration and verified-email settings on existing volumes. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The initial scheduler does not share hosts across organizations, distribute images, migrate VMs, or automatically fail over ambiguous operations. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
+The repository contains tenant security, quota/reservation accounting, reservation expiry, tenant-scoped resource usage metering, project-scoped resource inventory, PostgreSQL-backed durable resource provisioning jobs, and a KVM/libvirt host-management foundation. Compute infrastructure includes organization-dedicated host registration, one-time enrollment credentials, authenticated capacity heartbeats, per-resource capacity reservations, and deterministic placement within an exact region. Project IAM provides project-scoped member administration with append-only project membership audit events, active parent-organization membership enforcement, creator/last-admin protection, and a separate per-action rate limit. Audit and onboarding include normalized tenant-scoped audit history, an immutable organization root (the organization creator), read-only security-auditor access, and Keycloak reconciliation for self-registration and verified-email settings on existing volumes. Database changes are considered applied only after `./scripts/apply-platform.sh` completes successfully against the target database. The initial scheduler does not share hosts across organizations, automatically synchronize images to hosts, migrate VMs, or automatically fail over ambiguous operations. Published images can be explicitly distributed to a selected host by an operator over mTLS. Metering events are immutable measurements; reconciliation reports drift and does not rewrite quota allocation counters.
 
 ## Resource provisioning
 
@@ -86,3 +87,8 @@ See [repository status and planned module boundaries](docs/architecture/reposito
 
 
 Resource operation detail, attempt history and safe cleanup retry are described in [Resource operation history](docs/provisioning/operation-history.md). For migration, ownership, and local verification steps, see [Resource operations installation](RESOURCE_OPERATIONS_INSTALL.md).
+
+
+## Machine image operations
+
+Machine images can be imported and validated with `make build-image-import`. Published content-addressed images can be copied to a compute host over the host agent's mTLS endpoint with `make build-image-distribute`. See [image catalogue](docs/compute/image-catalogue.md) and [image distribution](docs/compute/image-distribution.md) for the operator workflow.

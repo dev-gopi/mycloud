@@ -24,7 +24,7 @@ ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
-ReadWritePaths=/var/lib/mycloud-host-agent /var/lib/libvirt/images/mycloud
+ReadWritePaths=/var/lib/mycloud-host-agent /var/lib/mycloud/images /var/lib/libvirt/images/mycloud
 
 [Install]
 WantedBy=multi-user.target
